@@ -286,7 +286,7 @@ public class ServerGamePacketListenerImplMixin_PlayerMove {
 
 
 
-                                this.player.doCheckFallDamage(this.player.getX() - d3, this.player.getY() - d4, this.player.getZ() - d5, packet.isOnGround());
+                                this.player.updateFallDistanceAndCheckFallDamageForClientControlledEntity(new net.minecraft.world.phys.Vec3(this.player.getX() - d3, this.player.getY() - d4, this.player.getZ() - d5), packet.isOnGround());
                             } else {
                                 this.player.absSnapTo(prevX, prevY, prevZ, prevYaw, prevPitch);
                                 CraftPlayer player = this.getCraftPlayer();
@@ -344,7 +344,7 @@ public class ServerGamePacketListenerImplMixin_PlayerMove {
                                 this.player.level().getChunkSource().move(this.player);
                                 Vec3 vec3d = new Vec3(this.player.getX() - d3, this.player.getY() - d4, this.player.getZ() - d5);
                                 this.player.setOnGroundWithMovement(packet.isOnGround(), packet.horizontalCollision(), vec3d);
-                                this.player.doCheckFallDamage(vec3d.x, vec3d.y, vec3d.z, packet.isOnGround());
+                                this.player.updateFallDistanceAndCheckFallDamageForClientControlledEntity(vec3d, packet.isOnGround());
 
                                 // TODO: 1.21.8: Seems this is gone?
                                 // this.player.queueBlockCollisionCheck(new Vec3d(d3, d4, d5), this.player.getPos());

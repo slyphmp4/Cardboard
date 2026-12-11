@@ -1,7 +1,5 @@
 package io.papermc.paper.datacomponent.item;
 
-import com.google.common.base.Preconditions;
-import io.papermc.paper.adventure.PaperAdventure;
 import io.papermc.paper.datacomponent.item.blocksattacks.DamageReduction;
 import io.papermc.paper.datacomponent.item.blocksattacks.ItemDamageFunction;
 import io.papermc.paper.datacomponent.item.blocksattacks.PaperDamageReduction;
@@ -13,111 +11,118 @@ import io.papermc.paper.registry.set.RegistryKeySet;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import java.util.List;
 import java.util.Optional;
-import net.kyori.adventure.key.Key;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.sounds.SoundEvent;
+import org.bukkit.Sound;
+import org.bukkit.craftbukkit.CraftSound;
 import org.bukkit.craftbukkit.util.Handleable;
 import org.bukkit.damage.DamageType;
+import org.checkerframework.checker.index.qual.NonNegative;
 import org.jspecify.annotations.Nullable;
 
-public record PaperBlocksAttacks(net.minecraft.world.item.component.BlocksAttacks impl) implements BlocksAttacks,
-Handleable<net.minecraft.world.item.component.BlocksAttacks>
-{
+import static io.papermc.paper.util.BoundChecker.requireNonNegative;
+
+public record PaperBlocksAttacks(
+    net.minecraft.world.item.component.BlocksAttacks impl
+) implements BlocksAttacks, Handleable<net.minecraft.world.item.component.BlocksAttacks> {
+
     @Override
     public net.minecraft.world.item.component.BlocksAttacks getHandle() {
         return this.impl;
     }
 
+    @Override
     public float blockDelaySeconds() {
         return this.impl.blockDelaySeconds();
     }
 
+    @Override
     public float disableCooldownScale() {
         return this.impl.disableCooldownScale();
     }
 
+    @Override
     public List<DamageReduction> damageReductions() {
-        return this.impl.damageReductions().stream().map(PaperDamageReduction::new)
-        		.map(paperDamageReduction -> (DamageReduction)paperDamageReduction).toList();
+        return this.impl.damageReductions().stream().map(PaperDamageReduction::new).map(paperDamageReduction -> ((DamageReduction) paperDamageReduction)).toList();
     }
 
+    @Override
     public ItemDamageFunction itemDamage() {
         return new PaperItemDamageFunction(this.impl.itemDamage());
     }
-    
+
     @Override
     public @Nullable RegistryKeySet<DamageType> bypassedBy() {
         return this.impl.bypassedBy().map(holders -> PaperRegistrySets.convertToApi(RegistryKey.DAMAGE_TYPE, holders)).orElse(null);
     }
 
-    public @Nullable Key blockSound() {
-        return this.impl.blockSound().map(holder -> PaperAdventure.asAdventure(((SoundEvent)holder.value()).location())).orElse(null);
+    @Override
+    public @Nullable Sound blockSound() {
+        return this.impl.blockSound().map(CraftSound::minecraftHolderToBukkit).orElse(null);
     }
 
-    public @Nullable Key disableSound() {
-        return this.impl.disableSound().map(holder -> PaperAdventure.asAdventure(((SoundEvent)holder.value()).location())).orElse(null);
+    @Override
+    public @Nullable Sound disableSound() {
+        return this.impl.disableSound().map(CraftSound::minecraftHolderToBukkit).orElse(null);
     }
 
-    static final class BuilderImpl
-    implements BlocksAttacks.Builder {
+    static final class BuilderImpl implements Builder {
+
         private float blockDelaySeconds;
-        private float disableCooldownScale = 1.0f;
-        private List<DamageReduction> damageReductions = new ObjectArrayList();
+        private float disableCooldownScale = 1.0F;
+        private List<DamageReduction> damageReductions = new ObjectArrayList<>();
         private ItemDamageFunction itemDamage = new PaperItemDamageFunction(net.minecraft.world.item.component.BlocksAttacks.ItemDamageFunction.DEFAULT);
         private @Nullable RegistryKeySet<DamageType> bypassedBy;
-        private @Nullable Key blockSound;
-        private @Nullable Key disableSound;
+        private @Nullable Sound blockSound;
+        private @Nullable Sound disableSound;
 
-        BuilderImpl() {
-        }
-
-        public BlocksAttacks.Builder blockDelaySeconds(float delay) {
-            Preconditions.checkArgument((delay >= 0.0f ? 1 : 0) != 0, (String)"delay must be non-negative, was %s", (Object)Float.valueOf(delay));
-            this.blockDelaySeconds = delay;
+        @Override
+        public Builder blockDelaySeconds(final @NonNegative float delay) {
+            this.blockDelaySeconds = requireNonNegative(delay, "delay");
             return this;
         }
 
-        public BlocksAttacks.Builder disableCooldownScale(float scale) {
-            Preconditions.checkArgument((scale >= 0.0f ? 1 : 0) != 0, (String)"scale must be non-negative, was %s", (Object)Float.valueOf(scale));
-            this.disableCooldownScale = scale;
+        @Override
+        public Builder disableCooldownScale(final @NonNegative float scale) {
+            this.disableCooldownScale = requireNonNegative(scale, "scale");
             return this;
         }
 
-        public BlocksAttacks.Builder addDamageReduction(DamageReduction reduction) {
+        @Override
+        public Builder addDamageReduction(final DamageReduction reduction) {
             this.damageReductions.add(reduction);
             return this;
         }
 
-        public BlocksAttacks.Builder damageReductions(List<DamageReduction> reductions) {
-            this.damageReductions = new ObjectArrayList(reductions);
+        @Override
+        public Builder damageReductions(final List<DamageReduction> reductions) {
+            this.damageReductions = new ObjectArrayList<>(reductions);
             return this;
         }
 
-        public BlocksAttacks.Builder itemDamage(ItemDamageFunction function) {
+        @Override
+        public Builder itemDamage(final ItemDamageFunction function) {
             this.itemDamage = function;
             return this;
         }
 
+        @Override
         public Builder bypassedBy(final @Nullable RegistryKeySet<DamageType> bypassedBy) {
             this.bypassedBy = bypassedBy;
             return this;
         }
 
-        public BlocksAttacks.Builder blockSound(@Nullable Key sound) {
+        @Override
+        public Builder blockSound(final @Nullable Sound sound) {
             this.blockSound = sound;
             return this;
         }
 
-        public BlocksAttacks.Builder disableSound(@Nullable Key sound) {
+        @Override
+        public Builder disableSound(final @Nullable Sound sound) {
             this.disableSound = sound;
             return this;
         }
 
-        /*
-        public BlocksAttacks build0() {
-            return new PaperBlocksAttacks(new net.minecraft.world.item.component.BlocksAttacks(this.blockDelaySeconds, this.disableCooldownScale, this.damageReductions.stream().map(damageReduction -> ((PaperDamageReduction)damageReduction).getHandle()).toList(), ((PaperItemDamageFunction)this.itemDamage).getHandle(), Optional.ofNullable(this.bypassedBy).map(PaperRegistries::toNms), Optional.ofNullable(this.blockSound).map(PaperAdventure::resolveSound), Optional.ofNullable(this.disableSound).map(PaperAdventure::resolveSound)));
-        }*/
-        
         @Override
         public BlocksAttacks build() {
             return new PaperBlocksAttacks(new net.minecraft.world.item.component.BlocksAttacks(
@@ -126,11 +131,9 @@ Handleable<net.minecraft.world.item.component.BlocksAttacks>
                 this.damageReductions.stream().map(damageReduction -> ((PaperDamageReduction) damageReduction).internal()).toList(),
                 ((PaperItemDamageFunction) this.itemDamage).internal(),
                 Optional.ofNullable(this.bypassedBy).map(holders -> PaperRegistrySets.convertToNms(Registries.DAMAGE_TYPE, Conversions.global().lookup(), holders)),
-                Optional.ofNullable(this.blockSound).map(PaperAdventure::resolveSound),
-                Optional.ofNullable(this.disableSound).map(PaperAdventure::resolveSound)
+                Optional.ofNullable(this.blockSound).map(CraftSound::bukkitToMinecraftHolder),
+                Optional.ofNullable(this.disableSound).map(CraftSound::bukkitToMinecraftHolder)
             ));
         }
-        
     }
 }
-

@@ -275,7 +275,7 @@ public final class CraftMagicNumbers implements UnsafeValues, IMagicNumbers {
         net.minecraft.world.item.ItemStack nmsStack = CraftItemStack.asNMSCopy(stack);
 
         try {
-            nmsStack.applyComponents(new ItemParser(Commands.createValidationContext(CraftRegistry.getMinecraftRegistry())).parse(new StringReader(arguments)).components());
+            nmsStack.applyComponents(new ItemParser(CraftRegistry.getMinecraftRegistry()).parse(new StringReader(arguments)).components());
         } catch (CommandSyntaxException ex) {
             com.mojang.logging.LogUtils.getLogger().error("Exception modifying ItemStack", new Throwable(ex)); // Paper - show stack trace
         }

@@ -3,7 +3,7 @@ set -euo pipefail
 
 ./gradlew compileJava --no-daemon
 cache="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/modules-2/files-2.1"
-paper_api=$(find "$cache/io.papermc.paper/paper-api/26.3.build.249-stable" -name '*.jar' -print -quit)
+paper_api=$(find "$cache/io.papermc.paper/paper-api/26.4.build.64-alpha" -name '*.jar' -print -quit)
 adventure=$(find "$cache/net.kyori" -name '*.jar' -print | paste -sd: -)
 bungee=$(find "$cache/net.md-5/bungeecord-chat" -name '*.jar' -print -quit)
 annotations=$(find "$cache/org.jetbrains/annotations" -name '*.jar' -print -quit)
@@ -33,7 +33,7 @@ server_pid=$!
 exec 3>"$pipe"
 cleanup() {
   if kill -0 "$server_pid" 2>/dev/null; then
-    printf 'stop\n' >&3 || true
+    if grep -q 'Done (' "$log"; then printf 'stop\n' >&3 || true; fi
     sleep 3
     kill "$server_pid" 2>/dev/null || true
   fi
@@ -59,7 +59,7 @@ for _ in $(seq 1 240); do
   sleep 1
 done
 if [[ "$result" != pass ]]; then
-  echo "::error::Minecraft 26.3 API smoke failed: $result"
+  echo "::error::Minecraft 26.4 API smoke failed: $result"
   tail -n 200 "$log"
   exit 1
 fi

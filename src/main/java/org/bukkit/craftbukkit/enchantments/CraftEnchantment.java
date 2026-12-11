@@ -18,7 +18,7 @@ import org.bukkit.enchantments.EnchantmentTarget;
 import org.bukkit.enchantments.EnchantmentWrapper;
 import org.bukkit.inventory.ItemStack;
 
-public class CraftEnchantment extends Enchantment implements Holderable<net.minecraft.world.item.enchantment.Enchantment> {
+public class CraftEnchantment extends Enchantment implements Holderable<net.minecraft.world.item.enchantment.Enchantment>, io.papermc.paper.registry.PaperRegistryElement<net.minecraft.world.item.enchantment.Enchantment, Enchantment> {
 
     public static Enchantment minecraftHolderToBukkit(Holder<net.minecraft.world.item.enchantment.Enchantment> minecraft) {
         return CraftRegistry.minecraftHolderToBukkit(minecraft, Registries.ENCHANTMENT);

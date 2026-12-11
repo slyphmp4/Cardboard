@@ -615,7 +615,7 @@ public abstract class ServerGamePacketListenerImplMixin extends ServerCommonPack
                                 worldserver.getChunkSource().move(this.player);
                                 //this.player.handleFall(this.player.getY() - d6, packet.isOnGround());
                                 
-                                this.player.doCheckFallDamage(this.player.getX() - d3, this.player.getY() - d4, this.player.getZ() - d5, packet.isOnGround());
+                                this.player.updateFallDistanceAndCheckFallDamageForClientControlledEntity(new net.minecraft.world.phys.Vec3(this.player.getX() - d3, this.player.getY() - d4, this.player.getZ() - d5), packet.isOnGround());
 
                                 
                                 if (flag) this.player.fallDistance = 0.0F;

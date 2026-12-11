@@ -1,7 +1,7 @@
 package io.papermc.paper.datacomponent.item.consumable;
 
-import io.papermc.paper.adventure.PaperAdventure;
-import net.kyori.adventure.key.Key;
+import org.bukkit.craftbukkit.CraftSound;
+import org.bukkit.Sound;
 import net.minecraft.world.item.consume_effects.PlaySoundConsumeEffect;
 
 public record PaperPlaySound(
@@ -9,8 +9,8 @@ public record PaperPlaySound(
 ) implements ConsumeEffect.PlaySound, PaperConsumableEffectImpl<PlaySoundConsumeEffect> {
 
     @Override
-    public Key sound() {
-        return PaperAdventure.asAdventure(this.impl.sound().value().location());
+    public Sound sound() {
+        return CraftSound.minecraftHolderToBukkit(this.impl.sound());
     }
 
     @Override

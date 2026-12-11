@@ -4,7 +4,7 @@ import io.papermc.paper.util.Holderable;
 import net.minecraft.core.Holder;
 import org.bukkit.NamespacedKey;
 
-public abstract class HolderableBase<M> implements Holderable<M> {
+public abstract class HolderableBase<M, A> implements Holderable<M>, PaperRegistryElement<M, A> {
 
     protected final Holder<M> holder;
 

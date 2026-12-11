@@ -729,7 +729,10 @@ public class CraftBlockData implements BlockData {
 
     @Override
     public SoundGroup getSoundGroup() {
-        return CraftSoundGroup.getSoundGroup(this.state.getSoundType());
+        return new CraftSoundGroup(this.state.getSounds()
+                .flatMap(org.bukkit.craftbukkit.CraftRegistry.getMinecraftRegistry()::get)
+                .map(net.minecraft.core.Holder::value)
+                .orElse(net.minecraft.world.level.block.sounds.BlockSoundSet.EMPTY));
     }
 
     @Override

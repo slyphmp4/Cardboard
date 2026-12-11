@@ -21,7 +21,12 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.effect.MobEffect;
 
-public class CardboardPotionEffectType extends PotionEffectType implements Handleable<MobEffect> {
+public class CardboardPotionEffectType extends PotionEffectType implements Handleable<MobEffect>, io.papermc.paper.registry.PaperRegistryElement<MobEffect, PotionEffectType> {
+
+    @Override
+    public Holder<MobEffect> getHolder() {
+        return BuiltInRegistries.MOB_EFFECT.wrapAsHolder(this.handle);
+    }
 
 	public static Holder<MobEffect> bukkitToMinecraftHolder(PotionEffectType type) {
 		return CraftRegistry.bukkitToMinecraftHolder(type);

@@ -76,6 +76,8 @@ import org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason;
 import org.bukkit.event.weather.WeatherChangeEvent;
 import org.bukkit.event.world.SpawnChangeEvent;
 import org.bukkit.event.world.TimeSkipEvent;
+import io.papermc.paper.world.PaperWorldClock;
+import io.papermc.paper.world.WorldClock;
 import org.bukkit.generator.BiomeProvider;
 import org.bukkit.generator.BlockPopulator;
 import org.bukkit.generator.ChunkGenerator;
@@ -1534,19 +1536,63 @@ private final Map<ChunkPos, Set<Plugin>> pluginChunkTickets = new java.util.Hash
 
 	@Override
     public void setFullTime(long time) {
-        if (this.world.dimensionType().defaultClock().isEmpty()) {
-            throw new IllegalArgumentException("Cannot set time in world without world clock");
-        }
+        final Holder<net.minecraft.world.clock.WorldClock> clock = this.world.dimensionType().defaultClock()
+            .orElseThrow(() -> new IllegalArgumentException("Cannot set time in world without world clock"));
+        this.setFullTime(clock, time);
+    }
 
-        final long currentClockTime = this.world.getDefaultClockTime();
-        final TimeSkipEvent event = new TimeSkipEvent(this, TimeSkipEvent.SkipReason.CUSTOM, time - currentClockTime);
-        CraftServer.INSTANCE.getPluginManager().callEvent(event);
-        if (event.isCancelled()) {
+    @Override
+    public @Nullable WorldClock getDefaultClock() {
+        return this.world.dimensionType().defaultClock().map(PaperWorldClock::minecraftHolderToBukkit).orElse(null);
+    }
+
+    @Override
+    public long getFullTime(final WorldClock clock) {
+        Preconditions.checkArgument(clock != null, "clock cannot be null");
+        return this.world.clockManager().getInstance(PaperWorldClock.bukkitToMinecraftHolder(clock)).totalTicks();
+    }
+
+    @Override
+    public void setFullTime(final WorldClock clock, final long time) {
+        Preconditions.checkArgument(clock != null, "clock cannot be null");
+        this.setFullTime(PaperWorldClock.bukkitToMinecraftHolder(clock), time);
+    }
+
+    private void setFullTime(final Holder<net.minecraft.world.clock.WorldClock> clock, final long time) {
+        Preconditions.checkArgument(time >= 0, "time cannot be negative, was %s", time);
+        final long currentClockTime = this.world.clockManager().getInstance(clock).totalTicks();
+        final TimeSkipEvent event = new TimeSkipEvent(this, PaperWorldClock.minecraftHolderToBukkit(clock), TimeSkipEvent.SkipReason.CUSTOM, time - currentClockTime);
+        if (!event.callEvent()) {
             return;
         }
 
         // Updates the clock for all players
-        this.world.clockManager().setTotalTicks(this.world.dimensionType().defaultClock().get(), currentClockTime + event.getSkipAmount());
+        this.world.clockManager().setTotalTicks(clock, Math.max(currentClockTime + event.getSkipAmount(), 0L));
+    }
+
+    @Override
+    public boolean isClockPaused(final WorldClock clock) {
+        Preconditions.checkArgument(clock != null, "clock cannot be null");
+        return this.world.clockManager().getInstance(PaperWorldClock.bukkitToMinecraftHolder(clock)).isPaused();
+    }
+
+    @Override
+    public void setClockPaused(final WorldClock clock, final boolean paused) {
+        Preconditions.checkArgument(clock != null, "clock cannot be null");
+        this.world.clockManager().setPaused(PaperWorldClock.bukkitToMinecraftHolder(clock), paused);
+    }
+
+    @Override
+    public float getClockRate(final WorldClock clock) {
+        Preconditions.checkArgument(clock != null, "clock cannot be null");
+        return this.world.clockManager().getInstance(PaperWorldClock.bukkitToMinecraftHolder(clock)).rate();
+    }
+
+    @Override
+    public void setClockRate(final WorldClock clock, final float rate) {
+        Preconditions.checkArgument(clock != null, "clock cannot be null");
+        Preconditions.checkArgument(Float.isFinite(rate) && rate > 0.0F, "rate must be positive and finite, was %s", rate);
+        this.world.clockManager().setRate(PaperWorldClock.bukkitToMinecraftHolder(clock), rate);
     }
 	
 	/*
@@ -2896,7 +2942,7 @@ return (T) ((EntityBridge) entity).getBukkitEntity();
 		 */
 		biomeSource = gen.getBiomeSource();
 
-		final net.minecraft.world.level.biome.BiomeResolver resolver = biomeSource.createUncachedResolver(serverCache.randomState());
+		final net.minecraft.world.level.biome.NoiseBiomeResolver resolver = biomeSource.createUncachedResolver(serverCache.randomState());
 		final List<Biome> possibleBiomes = biomeSource.possibleBiomes().stream().map(CraftBiome::minecraftHolderToBukkit).toList();
 		return new BiomeProvider() {
 			public Biome getBiome(WorldInfo worldInfo, int x, int y, int z) {
@@ -3026,7 +3072,7 @@ return (T) ((EntityBridge) entity).getBukkitEntity();
         Preconditions.checkArgument(position != null, "Position cannot be null");
         Preconditions.checkArgument(structure != null, "Structure cannot be null");
         var stru = CraftStructure.bukkitToMinecraft(structure);
-        return this.getHandle().structureManager().getStructureWithPieceAt(MCUtil_toBlockPos(position), holder -> holder.value() == stru).isValid();
+        return this.getHandle().structureManager().getStructureWithPieceAt(MCUtil_toBlockPos(position), holder -> holder.value() == stru) != null;
 
 	}
 	

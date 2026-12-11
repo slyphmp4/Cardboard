@@ -26,8 +26,8 @@ public final class Port263Probe extends JavaPlugin {
 
     private void verify() {
         try {
-            require(Bukkit.getMinecraftVersion().equals("26.3"), "Wrong Minecraft version");
-            require(Bukkit.getBukkitVersion().startsWith("26.3"), "Wrong API version");
+            require(Bukkit.getMinecraftVersion().equals("26.4"), "Wrong Minecraft version");
+            require(Bukkit.getBukkitVersion().startsWith("26.4"), "Wrong API version");
             World world = Bukkit.getWorlds().getFirst();
             var location = world.getSpawnLocation().add(0, 3, 0);
             Cushion cushion = world.spawn(location, Cushion.class);

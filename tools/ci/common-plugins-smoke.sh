@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run a disposable Fabric 26.3 server with ordinary plugins alongside
+# Run a disposable Fabric 26.4 server with ordinary plugins alongside
 # NightCore, ExcellentEnchants, and Paper CommandAPI on the same instance.
 set -euo pipefail
 
@@ -64,7 +64,7 @@ download_plugin ProtocolLib \
 # the compiled classes and resolved dependencies.
 ./gradlew compileJava --no-daemon
 
-paper_api=$(find "${GRADLE_USER_HOME:-$HOME/.gradle}/caches/modules-2/files-2.1/io.papermc.paper/paper-api/26.3.build.249-stable" -name 'paper-api-*.jar' -print -quit)
+paper_api=$(find "${GRADLE_USER_HOME:-$HOME/.gradle}/caches/modules-2/files-2.1/io.papermc.paper/paper-api/26.4.build.64-alpha" -name 'paper-api-*.jar' -print -quit)
 test -n "$paper_api"
 adventure_api=$(find "${GRADLE_USER_HOME:-$HOME/.gradle}/caches/modules-2/files-2.1/net.kyori" -name '*.jar' -print | paste -sd: -)
 test -n "$adventure_api"
@@ -96,7 +96,7 @@ exec 3>"$pipe"
 
 cleanup() {
   if kill -0 "$server_pid" 2>/dev/null; then
-    printf 'stop\n' >&3 || true
+    if grep -q 'Done (' "$log"; then printf 'stop\n' >&3 || true; fi
     sleep 2
     kill "$server_pid" 2>/dev/null || true
     wait "$server_pid" || true

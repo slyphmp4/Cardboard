@@ -33,7 +33,7 @@ public class CraftZombieNautilus extends CraftAbstractNautilus implements org.bu
         this.getHandle().setVariant(CraftVariant.bukkitToMinecraftHolder(variant));
     }
 
-    public static class CraftVariant extends HolderableBase<ZombieNautilusVariant> implements org.bukkit.entity.ZombieNautilus.Variant {
+    public static class CraftVariant extends HolderableBase<ZombieNautilusVariant, org.bukkit.entity.ZombieNautilus.Variant> implements org.bukkit.entity.ZombieNautilus.Variant {
 
         public static org.bukkit.entity.ZombieNautilus.Variant minecraftHolderToBukkit(Holder<ZombieNautilusVariant> minecraft) {
             return CraftRegistry.minecraftHolderToBukkit(minecraft, Registries.ZOMBIE_NAUTILUS_VARIANT);

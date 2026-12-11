@@ -3,10 +3,10 @@ name: Cardboard CI
 on:
   pull_request:
     branches:
-      - ver/26.3
+      - ver/26.4
   push:
     branches:
-      - ver/26.3
+      - ver/26.4
   workflow_dispatch:
 
 permissions:
@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   paper-ray-reference:
-    name: Paper 26.3 public API reference
+    name: Paper 26.4 public API reference
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -125,7 +125,7 @@ jobs:
           if-no-files-found: ignore
 
   port263-runtime:
-    name: Minecraft 26.3 API runtime smoke
+    name: Minecraft 26.4 API runtime smoke
     needs: cardboard
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -277,10 +277,23 @@ jobs:
         uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
         with:
           cache-provider: basic
-          cache-read-only: ${{ github.ref != 'refs/heads/ver/26.3' }}
+          cache-read-only: ${{ github.ref != 'refs/heads/ver/26.4' }}
 
       - name: Build and test Cardboard
-        run: ./gradlew clean build --no-daemon --stacktrace
+        run: ./gradlew clean build --no-daemon --max-workers=3 -PportDiagnostics
+
+      - name: Audit game and plugin API migration on failure
+        if: failure()
+        run: |
+          mc="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/fabric-loom/26.4/minecraft-merged.jar"
+          java tools/ci/CheckAccessWidener.java "$mc" || echo 'Access widener needs review'
+          git grep -nE 'HolderableBase[<.]|PaperRegistryHolders|InlinedRegistryBuilderProvider|BuilderRegistryInfoLookup|RegistryInfoLookup|TagKey.*is\(|\.lookupForValueCopyViaBuilders|fromNms\(final|PlayerCommandPreprocessEvent|ClientCommandArgumentSerialization|checkFallDamage\(|.getNoiseBiome\(|\.doCheckFallDamage\(' -- src | cut -c1-250
+          jar tf "$mc" | grep -Ei 'commands/(arguments|suggestions|.*Converter|.*Box|ParseContext)|registry.*(loader|bootstrap)|/.*CommandNode|/.*ConsoleInput' | grep -F '.class'
+          javap -p -classpath "$mc" net.minecraft.commands.{ParseContext,ParseBox\$ParseNodeConverter,SuggestionBox\$SuggestionNodeConverter,SuggestionBox\$1,SuggestionBox\$2} net.minecraft.commands.arguments.{StringArgument,IntegerArgument,DoubleArgument,LongArgument,FloatArgument,BoolArgument,SerializableArgument\$ContextFree,SerializableArgument\$ContextFreeBrigadierWrapper} net.minecraft.network.protocol.game.ClientboundCommandsPacket\$NodeInspector net.minecraft.world.level.block.JukeboxBlock net.minecraft.core.{HolderGetter\$Provider,HolderLookup\$Provider} net.minecraft.world.entity.projectile.FishingHook net.minecraft.world.level.block.entity.DispenserBlockEntity || echo 'Check missing targets'
+          javap -c -p -classpath "$mc" net.minecraft.server.dedicated.DedicatedServer net.minecraft.server.network.ServerGamePacketListenerImpl net.minecraft.commands.SuggestionBox\$SuggestionNodeConverter net.minecraft.commands.ParseBox\$ParseNodeConverter | grep -E '^  (private|public|protected)|// (InterfaceMethod|Method|Field) ' | grep -Ei 'command|console|signable|suggestion|parse|permissions|predicate|argument'
+          javap -p -classpath "$mc" net.minecraft.core.registries.BuiltInRegistries net.minecraft.world.level.levelgen.structure.StructureStart net.minecraft.server.network.ServerLoginPacketListenerImpl\$State | grep -v 'static final net.minecraft.core.'
+          javap -p -classpath libs/iCommon-Fabric-26.2.jar -c me.isaiah.common.GameVersion | head -65
+
 
       - name: Upload Cardboard JAR
         if: success()
@@ -305,6 +318,7 @@ jobs:
           retention-days: 7
 
   nightcore-compatibility:
+    needs: cardboard
     name: NightCore 2.16.7 + ExcellentEnchants 5.4.3 smoke
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -337,6 +351,7 @@ jobs:
           printf 'eula=true\n' > run/eula.txt
           cat > run/server.properties <<'EOF'
           online-mode=false
+          server-ip=127.0.0.1
           level-name=nightcore-nbt-smoke
           spawn-protection=0
           view-distance=3
@@ -367,7 +382,7 @@ jobs:
 
           cleanup() {
             if kill -0 "$server_pid" 2>/dev/null; then
-              printf 'stop\n' >&3 || true
+              if grep -q 'Done (' "$log"; then printf 'stop\n' >&3 || true; fi
               sleep 2
               kill "$server_pid" 2>/dev/null || true
             fi
@@ -421,6 +436,7 @@ jobs:
           retention-days: 7
 
   common-plugins-smoke:
+    needs: cardboard
     name: Common plugins + NightCore + ExcellentEnchants + CommandAPI + ProtocolLib server smoke
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -466,6 +482,7 @@ jobs:
           retention-days: 14
 
   reproducible-build:
+    needs: cardboard
     name: Reproducible Cardboard JAR
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -502,7 +519,7 @@ jobs:
         uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
         with:
           cache-provider: basic
-          cache-read-only: ${{ github.ref != 'refs/heads/ver/26.3' }}
+          cache-read-only: ${{ github.ref != 'refs/heads/ver/26.4' }}
 
       - name: Test reproducibility verifier
         run: >-
@@ -552,7 +569,7 @@ jobs:
         uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
         with:
           cache-provider: basic
-          cache-read-only: ${{ github.ref != 'refs/heads/ver/26.3' }}
+          cache-read-only: ${{ github.ref != 'refs/heads/ver/26.4' }}
 
       - name: Build and test torture plugin
         run: ./gradlew -p tools/torture/plugin clean build --no-daemon --stacktrace

@@ -44,7 +44,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.io.File;
 import java.util.List;
-import net.minecraft.server.ConsoleInput;
 import net.minecraft.server.dedicated.DedicatedPlayerList;
 import net.minecraft.server.dedicated.DedicatedServer;
 
@@ -55,7 +54,7 @@ public abstract class DedicatedServerMixin extends MCServerMixin implements Dedi
 	
 	@Shadow
 	@Final
-	private List<ConsoleInput> consoleInput;
+	private java.util.Queue<String> consoleInput;
 
 	@Inject(at = @At(value = "HEAD"), method = "initServer()Z")
 	private void initVar(CallbackInfoReturnable<Boolean> callbackInfo) {
@@ -109,16 +108,13 @@ public abstract class DedicatedServerMixin extends MCServerMixin implements Dedi
 	 */
 	@Overwrite
 	public void handleConsoleInputs() {
-		while(!this.consoleInput.isEmpty()) {
-			ConsoleInput servercommand = (ConsoleInput) this.consoleInput.remove(0);
-
-			ServerCommandEvent event = new ServerCommandEvent(CraftServer.INSTANCE.getConsoleSender(), servercommand.msg);
-			CraftServer.INSTANCE.getPluginManager().callEvent(event);
-			if(event.isCancelled()) continue;
-			servercommand = new ConsoleInput(event.getCommand(), servercommand.source);
-
-			CraftServer.INSTANCE.dispatchServerCommand(CraftServer.INSTANCE.getConsoleSender(), servercommand);
-		}
+		String command;
+        while ((command = this.consoleInput.poll()) != null) {
+            var sender = CraftServer.INSTANCE.getConsoleSender();
+            ServerCommandEvent event = new ServerCommandEvent(sender, command);
+            CraftServer.INSTANCE.getPluginManager().callEvent(event);
+            if (!event.isCancelled()) CraftServer.INSTANCE.dispatchServerCommand(sender, event.getCommand());
+        }
 	}
 
 	@Inject(method = "enforceSecureProfile", at = @At("HEAD"), cancellable = true)

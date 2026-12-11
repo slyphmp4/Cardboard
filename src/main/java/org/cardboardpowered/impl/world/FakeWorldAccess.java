@@ -148,14 +148,9 @@ public class FakeWorldAccess implements LevelAccessor {
     }
 
     @Override
-    public BiomeManager getBiomeManager() {
-        throw new UnsupportedOperationException("Not supported");
-    }
-
-    @Override
     // 1.18.1: Biome
     // 1.18.2: RegistryEntry<Biome> 
-    public Holder<Biome> getUncachedNoiseBiome(int i, int i1, int i2) {
+    public Holder<Biome> getUncachedBiome(int i, int i1, int i2) {
         throw new UnsupportedOperationException("Not supported");
     }
 

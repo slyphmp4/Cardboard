@@ -66,7 +66,7 @@ public class BucketItemMixin extends Item {
             BlockState iblockdata = world.getBlockState(blockposition);
             Block block = iblockdata.getBlock();
             boolean flag = iblockdata.canBeReplaced(this.content);
-            boolean flag1 = iblockdata.isAir() || flag || block instanceof LiquidBlockContainer && ((LiquidBlockContainer) block).canPlaceLiquid(player, world, blockposition, iblockdata, this.content);
+            boolean flag1 = iblockdata.isAir() || flag || block instanceof LiquidBlockContainer && ((LiquidBlockContainer) block).canPlaceLiquid(player, world, blockposition, iblockdata, this.content.defaultFluidState());
     
             // CraftBukkit start
             if (flag1 && player != null) {

@@ -693,8 +693,6 @@ public abstract class MinecraftServerMixin extends ReentrantBlockableEventLoop<T
               loadingInfo.data().levelOverrides(),
               dimensionKey,
               levelStem,
-              serverLevelData.data().isDebugWorld(),
-              l,
               list,
               true//,
               // loadingInfo.info().stemKey(),
@@ -736,8 +734,6 @@ public abstract class MinecraftServerMixin extends ReentrantBlockableEventLoop<T
               loadingInfo.data().levelOverrides(),
               dimensionKey,
               levelStem,
-              this.worldData.isDebugWorld(),
-              l,
               spawners,
               true
            );

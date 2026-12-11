@@ -1,6 +1,5 @@
 classTweaker	v2	official
 # Bukkit for Fabric Access Widener
-accessible	field	net/minecraft/network/protocol/handshake/ClientIntentionPacket	hostName	Ljava/lang/String;
 accessible	method	net/minecraft/server/players/StoredUserEntry	getUser	()Ljava/lang/Object;
 accessible	field	net/minecraft/world/BossEvent	color	Lnet/minecraft/world/BossEvent$BossBarColor;
 accessible	method	net/minecraft/world/entity/decoration/HangingEntity	setDirection	(Lnet/minecraft/core/Direction;)V
@@ -13,7 +12,6 @@ accessible	method	net/minecraft/world/entity/monster/illager/SpellcasterIllager	
 accessible	field	net/minecraft/world/level/block/entity/BeaconBlockEntity	lockKey	Lnet/minecraft/world/LockCode;
 accessible	field	net/minecraft/server/dedicated/Settings	properties	Ljava/util/Properties;
 accessible	field	net/minecraft/server/level/ServerBossEvent	visible	Z
-accessible	field	net/minecraft/world/level/block/DispenserBlock	DISPENSER_REGISTRY	Ljava/util/Map;
 accessible	field	net/minecraft/world/BossEvent	overlay	Lnet/minecraft/world/BossEvent$BossBarOverlay;
 accessible	field	net/minecraft/world/level/block/entity/BeehiveBlockEntity	savedFlowerPos	Lnet/minecraft/core/BlockPos;
 accessible	field	net/minecraft/world/item/trading/MerchantOffer	rewardExp	Z
@@ -51,7 +49,7 @@ accessible	field	net/minecraft/world/entity/Entity	DATA_AIR_SUPPLY_ID	Lnet/minec
 mutable	field	net/minecraft/world/entity/Entity	DATA_AIR_SUPPLY_ID	Lnet/minecraft/network/syncher/EntityDataAccessor;
 accessible	method	net/minecraft/world/entity/Entity	setRot	(FF)V
 accessible	method	net/minecraft/world/entity/Entity	reapplyPosition	()V
-accessible	method	net/minecraft/world/entity/Entity	checkFallDamage	(DZLnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;)V
+accessible	method	net/minecraft/world/entity/Entity	checkFallDamage	(ZLnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;)V
 accessible	method	net/minecraft/world/entity/Entity	isInRain	()Z
 accessible	method	net/minecraft/world/entity/Entity	getEncodeId	()Ljava/lang/String;
 accessible	method	net/minecraft/world/entity/Entity	setSharedFlag	(IZ)V
@@ -254,8 +252,6 @@ mutable	field	net/minecraft/commands/CommandSourceStack	level	Lnet/minecraft/ser
 accessible	field	net/minecraft/commands/CommandSourceStack	silent	Z
 accessible	field	net/minecraft/commands/CommandSourceStack	entity	Lnet/minecraft/world/entity/Entity;
 mutable	field	net/minecraft/commands/CommandSourceStack	entity	Lnet/minecraft/world/entity/Entity;
-accessible	field	net/minecraft/commands/Commands	dispatcher	Lcom/mojang/brigadier/CommandDispatcher;
-mutable	field	net/minecraft/commands/Commands	dispatcher	Lcom/mojang/brigadier/CommandDispatcher;
 accessible	field	net/minecraft/world/level/storage/PrimaryLevelData	gameTime	J
 mutable	field	net/minecraft/world/level/storage/PrimaryLevelData	gameTime	J
 accessible	field	net/minecraft/world/level/storage/PrimaryLevelData	version	I
@@ -331,7 +327,6 @@ mutable	field	net/minecraft/network/protocol/status/ServerStatus	description	Lne
 accessible	field	net/minecraft/resources/Identifier	namespace	Ljava/lang/String;
 accessible	field	net/minecraft/server/TickTask	runnable	Ljava/lang/Runnable;
 accessible	class	net/minecraft/server/dedicated/DedicatedServer$1
-accessible	field	net/minecraft/server/dedicated/DedicatedServer	consoleInput	Ljava/util/List;
 accessible	method	net/minecraft/server/level/ChunkMap	save	(Lnet/minecraft/world/level/chunk/ChunkAccess;)Z
 accessible	field	net/minecraft/server/level/ServerLevel	players	Ljava/util/List;
 accessible	method	net/minecraft/server/level/ServerLevel	addPlayer	(Lnet/minecraft/server/level/ServerPlayer;)V
@@ -364,7 +359,7 @@ accessible	field	net/minecraft/server/network/ServerHandshakePacketListenerImpl	
 extendable	class	net/minecraft/server/network/ServerLoginPacketListenerImpl$State
 accessible	field	net/minecraft/server/network/ServerLoginPacketListenerImpl	server	Lnet/minecraft/server/MinecraftServer;
 accessible	field	net/minecraft/server/network/ServerLoginPacketListenerImpl	state	Lnet/minecraft/server/network/ServerLoginPacketListenerImpl$State;
-accessible	field	net/minecraft/server/network/ServerLoginPacketListenerImpl	authenticatedProfile	Lcom/mojang/authlib/GameProfile;
+accessible	field	net/minecraft/server/network/ServerLoginPacketListenerImpl	resolvedUserProfile	Lcom/mojang/authlib/GameProfile;
 accessible	field	net/minecraft/world/level/block/entity/StructureBlockEntity	seed	J
 accessible	field	net/minecraft/world/level/block/entity/StructureBlockEntity	author	Ljava/lang/String;
 accessible	field	net/minecraft/world/level/block/entity/StructureBlockEntity	showBoundingBox	Z
@@ -398,7 +393,6 @@ accessible field net/minecraft/world/entity/projectile/FireworkRocketEntity DATA
 accessible field net/minecraft/world/entity/projectile/FireworkRocketEntity lifetime I
 accessible class net/minecraft/server/MinecraftServer$ReloadableResources
 accessible method net/minecraft/world/level/block/DispenserBlock dispenseFrom (Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;)V
-accessible method net/minecraft/world/level/block/DropperBlock dispenseFrom (Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;)V
 accessible field net/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity cookingTimer I
 accessible field net/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity cookingTotalTime I
 accessible field net/minecraft/world/level/BaseSpawner spawnDelay I
@@ -439,7 +433,6 @@ mutable field net/minecraft/world/item/trading/MerchantOffer xp I
 accessible field net/minecraft/core/component/DataComponentPatch$Builder map Lit/unimi/dsi/fastutil/objects/Reference2ObjectMap;
 accessible field net/minecraft/core/component/DataComponentPatch map Lit/unimi/dsi/fastutil/objects/Reference2ObjectMap;
 # accessible field net/minecraft/item/BlockPredicatesChecker predicates Ljava/util/List;
-accessible class net/minecraft/core/registries/BuiltInRegistries$RegistryBootstrap
 accessible class net/minecraft/server/level/ServerPlayer$RespawnPosAngle
 accessible method net/minecraft/world/entity/LivingEntity getBaseExperienceReward (Lnet/minecraft/server/level/ServerLevel;)I
 accessible method net/minecraft/world/entity/Mob getBaseExperienceReward (Lnet/minecraft/server/level/ServerLevel;)I
@@ -451,7 +444,6 @@ accessible field net/minecraft/server/dedicated/DedicatedServer serverLinks Lnet
 mutable field net/minecraft/server/dedicated/DedicatedServer serverLinks Lnet/minecraft/server/ServerLinks;
 accessible method net/minecraft/core/MappedRegistry validateWrite (Lnet/minecraft/resources/ResourceKey;)V
 accessible field net/minecraft/server/RegistryLayer STATIC_ACCESS Lnet/minecraft/core/RegistryAccess$Frozen;
-accessible field net/minecraft/resources/RegistryOps lookupProvider Lnet/minecraft/resources/RegistryOps$RegistryInfoLookup;
 accessible field net/minecraft/world/item/crafting/SingleItemRecipe result Lnet/minecraft/world/item/ItemStackTemplate;
 accessible method net/minecraft/world/item/crafting/SingleItemRecipe result ()Lnet/minecraft/world/item/ItemStackTemplate;
 accessible method net/minecraft/world/item/crafting/SingleItemRecipe input ()Lnet/minecraft/world/item/crafting/Ingredient;
@@ -525,7 +517,6 @@ accessible method net/minecraft/world/entity/animal/cow/MushroomCow setVariant (
 accessible method net/minecraft/world/entity/animal/frog/Frog setVariant (Lnet/minecraft/core/Holder;)V
 accessible field net/minecraft/server/network/ServerCommonPacketListenerImpl connection Lnet/minecraft/network/Connection;
 accessible method net/minecraft/server/network/ServerCommonPacketListenerImpl createCookie (Lnet/minecraft/server/level/ClientInformation;)Lnet/minecraft/server/network/CommonListenerCookie;
-accessible class net/minecraft/resources/RegistryOps$HolderLookupAdapter
 accessible field net/minecraft/world/entity/ai/attributes/Attribute sentiment Lnet/minecraft/world/entity/ai/attributes/Attribute$Sentiment;
 accessible field net/minecraft/world/damagesource/CombatTracker inCombat Z
 accessible method net/minecraft/world/damagesource/CombatTracker getMostSignificantFall ()Lnet/minecraft/world/damagesource/CombatEntry;
@@ -974,3 +965,6 @@ accessible field net/minecraft/world/item/crafting/TransmuteRecipe result Lnet/m
 accessible method net/minecraft/server/level/ServerLevel sendParticles (Lnet/minecraft/server/level/ServerPlayer;ZDDDLnet/minecraft/network/protocol/Packet;)Z
 
 accessible method net/minecraft/world/entity/Entity getDefaultGravity ()D
+
+accessible method net/minecraft/world/level/levelgen/structure/templatesystem/StructureTemplate <init> ()V
+accessible method net/minecraft/world/level/levelgen/structure/templatesystem/StructureTemplate fillFromWorld (Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Vec3i;ZLjava/util/List;)V

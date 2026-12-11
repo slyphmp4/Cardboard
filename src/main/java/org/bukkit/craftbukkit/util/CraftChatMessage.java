@@ -386,10 +386,7 @@ public final class CraftChatMessage {
                 out.append(ChatFormatting.OBFUSCATED);
                 hadFormat = true;
             }
-            c.getContents().visit((x) -> {
-                out.append(x);
-                return Optional.empty();
-            });
+            out.append(c.plainCopy().getString());
         }
         return out.toString();
     }

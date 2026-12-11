@@ -3,7 +3,7 @@ name: Vehicle mixin runtime smoke
 on:
   pull_request:
     branches:
-      - ver/26.3
+      - ver/26.4
     paths:
       - .github/workflows/vehicle-mixin-runtime-smoke.yml
       - src/main/java/org/cardboardpowered/mixin/world/entity/EntityMixin_VehicleEvents.java
@@ -11,7 +11,7 @@ on:
       - src/test/java/org/cardboardpowered/event/EventCancellationParityTest.java
   push:
     branches:
-      - ver/26.3
+      - ver/26.4
   workflow_dispatch:
 
 permissions:
@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   runtime-smoke:
-    name: Minecraft 26.3 bootstrap smoke test
+    name: Minecraft 26.4 bootstrap smoke test
     runs-on: ubuntu-24.04
     timeout-minutes: 20
 
@@ -49,6 +49,7 @@ jobs:
           printf 'eula=true\n' > run/eula.txt
           cat > run/server.properties <<'EOF'
           online-mode=false
+          server-ip=127.0.0.1
           level-name=vehicle-mixin-smoke
           spawn-protection=0
           view-distance=3
@@ -71,7 +72,7 @@ jobs:
 
           cleanup() {
             if kill -0 "$server_pid" 2>/dev/null; then
-              printf 'stop\n' >&3 || true
+              if grep -q 'Done (' "$log"; then printf 'stop\n' >&3 || true; fi
               sleep 2
               kill "$server_pid" 2>/dev/null || true
             fi
@@ -107,7 +108,7 @@ jobs:
             exit 1
           fi
 
-          echo 'Minecraft 26.3 reached ready state with Cardboard mixins applied.'
+          echo 'Minecraft 26.4 reached ready state with Cardboard mixins applied.'
           printf 'stop\n' >&3
           wait "$server_pid"
           trap - EXIT

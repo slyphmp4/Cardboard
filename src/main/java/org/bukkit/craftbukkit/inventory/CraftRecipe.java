@@ -36,7 +36,7 @@ public interface CraftRecipe extends Recipe {
         Ingredient stack;
 
         if (bukkit == null) {
-            stack = Ingredient.of();
+            stack = Ingredient.of(new net.minecraft.world.level.ItemLike[0]);
         } else if (bukkit instanceof RecipeChoice.ItemTypeChoice itemTypeChoice) {
             stack = Ingredient.of(itemTypeChoice.itemTypes().resolve(org.bukkit.Registry.ITEM).stream()
                     .map(CraftItemType::bukkitToMinecraftNew));

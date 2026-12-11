@@ -18,7 +18,7 @@ import java.util.function.Predicate;
 
 import net.kyori.adventure.text.Component;
 import net.minecraft.Optionull;
-import net.minecraft.world.damagesource.FallLocation;
+import net.minecraft.world.damagesource.FellFromLocation;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.decoration.Mannequin;
 import net.minecraft.world.entity.ai.village.poi.PoiManager;
@@ -61,7 +61,7 @@ public class PaperServerInternalAPIBridge implements InternalAPIBridge {
 
     public CombatEntry createCombatEntry(org.bukkit.entity.LivingEntity entity, DamageSource damageSource, float damage) {
         LivingEntity mob = ((CraftLivingEntity)entity).getHandle();
-        FallLocation fallLocation = FallLocation.getCurrentFallLocation(mob);
+        FellFromLocation fallLocation = FellFromLocation.getCurrentFellFromLocation(mob);
         return this.createCombatEntry(((CraftDamageSource)damageSource).getHandle(), damage, fallLocation, (float)mob.fallDistance);
     }
 
@@ -69,7 +69,7 @@ public class PaperServerInternalAPIBridge implements InternalAPIBridge {
         return this.createCombatEntry(((CraftDamageSource)damageSource).getHandle(), damage, Optionull.map(fallLocationType, PaperCombatTrackerWrapper::paperToMinecraft), fallDistance);
     }
 
-    private CombatEntry createCombatEntry(net.minecraft.world.damagesource.DamageSource damageSource, float damage, @Nullable FallLocation fallLocation, float fallDistance) {
+    private CombatEntry createCombatEntry(net.minecraft.world.damagesource.DamageSource damageSource, float damage, @Nullable FellFromLocation fallLocation, float fallDistance) {
         return new PaperCombatEntryWrapper(new net.minecraft.world.damagesource.CombatEntry(damageSource, damage, fallLocation, fallDistance));
     }
 

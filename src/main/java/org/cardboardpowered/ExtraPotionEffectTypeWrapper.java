@@ -11,7 +11,13 @@ import org.bukkit.potion.PotionEffectType;
 import org.bukkit.potion.PotionEffectTypeCategory;
 import org.jetbrains.annotations.NotNull;
 
-public class ExtraPotionEffectTypeWrapper extends PotionEffectType {
+public class ExtraPotionEffectTypeWrapper extends PotionEffectType implements io.papermc.paper.registry.PaperRegistryElement<net.minecraft.world.effect.MobEffect, PotionEffectType> {
+
+    @Override
+    public net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect> getHolder() {
+        return net.minecraft.core.registries.BuiltInRegistries.MOB_EFFECT
+                .get(org.bukkit.craftbukkit.util.CraftNamespacedKey.toMinecraft(this.key)).orElseThrow();
+    }
 
 	private int id;
 	private NamespacedKey key;

@@ -4,6 +4,8 @@ import com.google.common.base.Preconditions;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Position;
 import net.minecraft.core.dispenser.BlockSource;
+import net.minecraft.core.dispenser.ShootProjectileDispenseBehavior;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -55,6 +57,8 @@ public class CraftBlockProjectileSource implements BlockProjectileSource {
 
         if (Snowball.class.isAssignableFrom(projectile)) {
             item = Items.SNOWBALL;
+        } else if (org.bukkit.entity.IceBall.class.isAssignableFrom(projectile)) {
+            item = Items.ICE_BALL;
         } else if (Egg.class.isAssignableFrom(projectile)) {
             item = Items.EGG;
         } else if (ThrownExpBottle.class.isAssignableFrom(projectile)) {
@@ -87,9 +91,11 @@ public class CraftBlockProjectileSource implements BlockProjectileSource {
 
         ItemStack itemstack = new ItemStack(item);
         ProjectileItem projectileItem = (ProjectileItem) item;
-        ProjectileItem.DispenseConfig dispenseConfig = projectileItem.createDispenseConfig();
-
-        Position position = dispenseConfig.positionFunction().getDispensePosition(blockSource, direction);
+        var behaviors = itemstack.get(DataComponents.DISPENSE_BEHAVIOR);
+        var dispenseConfig = behaviors == null ? ShootProjectileDispenseBehavior.DEFAULT
+                : behaviors.value().stream().filter(ShootProjectileDispenseBehavior.class::isInstance)
+                    .map(ShootProjectileDispenseBehavior.class::cast).findFirst().orElse(ShootProjectileDispenseBehavior.DEFAULT);
+        Position position = DispenserBlock.getDispensePosition(blockSource, dispenseConfig.scale(), dispenseConfig.offset());
         net.minecraft.world.entity.projectile.Projectile launch = projectileItem.asProjectile(world, position, itemstack, direction);
         ((EntityBridge)launch).setProjectileSourceBukkit(this);
         projectileItem.shoot(launch, direction.getStepX(), direction.getStepY(), direction.getStepZ(), dispenseConfig.power(), dispenseConfig.uncertainty());

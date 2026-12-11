@@ -12,7 +12,7 @@ import org.jspecify.annotations.Nullable;
 @SuppressWarnings({"removal", "DeprecatedIsStillUsed"})
 @Deprecated
 @NullMarked
-public abstract class OldEnumHolderable<A extends OldEnum<A>, M> implements Holderable<M>, OldEnum<A>, Keyed {
+public abstract class OldEnumHolderable<A extends OldEnum<A>, M> implements Holderable<M>, io.papermc.paper.registry.PaperRegistryElement<M, A>, OldEnum<A>, Keyed {
 
     private final Holder<M> holder;
     private final int ordinal;

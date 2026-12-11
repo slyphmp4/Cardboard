@@ -61,6 +61,6 @@ public class CraftStonecutterView extends CraftInventoryView<StonecutterMenu, St
 
     @Override
     public int getRecipeAmount() {
-        return ((StonecutterMenu)this.container).getNumberOfVisibleRecipes();
+        return ((StonecutterMenu)this.container).getVisibleRecipes().size();
     }
 }

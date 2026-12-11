@@ -56,6 +56,19 @@ public class CraftBiome extends OldEnumHolderable<Biome, net.minecraft.world.lev
             return LEGACY_CUSTOM_KEY;
         }
 
+        @Override public boolean is(io.papermc.paper.registry.TypedKey<Biome> type) {
+            return type.registryKey().equals(io.papermc.paper.registry.RegistryKey.BIOME) && this.is(type.key());
+        }
+
+        @Override public boolean is(net.kyori.adventure.key.Key key) {
+            return LEGACY_CUSTOM_KEY.equals(key);
+        }
+
+        @Override public boolean is(io.papermc.paper.registry.tag.TagKey<Biome> tag) {
+            // The legacy CUSTOM sentinel has no backing holder.
+            return false;
+        }
+
         public int compareTo(Biome other) {
             return this.ordinal - other.ordinal();
         }

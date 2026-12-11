@@ -121,6 +121,7 @@ sourceSets {
 
 tasks.named('compileJava') {
     dependsOn(generatedGitVersion)
+    if (project.hasProperty('portDiagnostics')) options.compilerArgs.addAll(['-Xmaxerrs', '1500'])
 }
 
 base {
@@ -523,7 +524,7 @@ if (project.hasProperty('integratedSmoke')) {
                 copy { from fixtureJar; from bootstrapFixtureJar; into new File(hostDir, 'plugins') }
                 copy { from fixtureJar; into new File(serverDir, 'plugins') }
                 new File(serverDir, 'eula.txt').text = 'eula=true\n'
-                new File(serverDir, 'server.properties').text = 'online-mode=false\nserver-port=25579\nlevel-name=luckperms-smoke\nview-distance=2\nsimulation-distance=3\npause-when-empty-seconds=-1\nwhite-list=true\nenforce-whitelist=false\n'
+                new File(serverDir, 'server.properties').text = 'online-mode=false\nserver-ip=127.0.0.1\nserver-port=25579\nlevel-name=luckperms-smoke\nview-distance=2\nsimulation-distance=3\npause-when-empty-seconds=-1\nwhite-list=true\nenforce-whitelist=false\n'
                 // 26.4 enables the whitelist by default. Admit only this fixture's
                 // offline guest, retaining the native login and permission checks.
                 def guestId = UUID.nameUUIDFromBytes('OfflinePlayer:SmokeGuest'.getBytes(StandardCharsets.UTF_8))

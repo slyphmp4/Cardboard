@@ -89,7 +89,6 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.protocol.game.ClientboundUpdateRecipesPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.server.ConsoleInput;
 import net.minecraft.server.bossevents.CustomBossEvent;
 import net.minecraft.server.commands.ReloadCommand;
 import net.minecraft.server.MinecraftServer;
@@ -1816,12 +1815,12 @@ public class CraftServer extends CardboardAbstractServer implements Server {
         Preconditions.checkArgument(selector != null, "Selector cannot be null");
         Preconditions.checkArgument(sender != null, "Sender cannot be null");
 
-        EntityArgument arg = EntityArgument.entities();
+        EntityArgument arg = new EntityArgument(false, false);
         List<? extends net.minecraft.world.entity.Entity> nms;
 
         try {
             StringReader reader = new StringReader(selector);
-            nms = arg.parse(reader).findEntities(MinecraftCommandWrapper.getCommandSource(sender));
+            nms = arg.parse(reader, net.minecraft.commands.ParseContext.of(MinecraftCommandWrapper.getCommandSource(sender))).findEntities(MinecraftCommandWrapper.getCommandSource(sender));
             Preconditions.checkArgument(!reader.canRead(), "Spurious trailing data in selector: " + selector);
         } catch (CommandSyntaxException ex) {
             throw new IllegalArgumentException("Could not parse selector: " + selector, ex);
@@ -2039,11 +2038,6 @@ public class CraftServer extends CardboardAbstractServer implements Server {
     private final Spigot spigot = new Server.Spigot(){
 
         @Override
-        public YamlConfiguration getConfig() {
-            return SpigotConfig.config; // TODO
-        }
-
-        @Override
         public void restart() {
             CraftServer.this.restart();
         }
@@ -2060,6 +2054,11 @@ public class CraftServer extends CardboardAbstractServer implements Server {
                 player.spigot().sendMessage(components);
         }
     };
+    @Override
+    public String getContact() {
+        return console.statusContactDetails();
+    }
+
     public boolean playerCommandState;
 
     @Override
@@ -2080,20 +2079,20 @@ public class CraftServer extends CardboardAbstractServer implements Server {
         return !opt.isPresent() ? null : ((RecipeHolderBridge)(Object) opt.get()).toBukkitRecipe();
     }
 
-    public boolean dispatchServerCommand(CommandSender sender, ConsoleInput serverCommand) {
+    public boolean dispatchServerCommand(CommandSender sender, String serverCommand) {
         if (sender instanceof Conversable) {
             Conversable conversable = (Conversable) sender;
 
             if (conversable.isConversing()) {
-                conversable.acceptConversationInput(serverCommand.msg);
+                conversable.acceptConversationInput(serverCommand);
                 return true;
             }
         }
         try {
             this.playerCommandState = true;
-            return dispatchCommand(sender, serverCommand.msg);
+            return dispatchCommand(sender, serverCommand);
         } catch (Exception ex) {
-            getLogger().log(Level.WARNING, "Unexpected exception while parsing console command \"" + serverCommand.msg + '"', ex);
+            getLogger().log(Level.WARNING, "Unexpected exception while parsing console command \"" + serverCommand + '"', ex);
             return false;
         } finally {
             this.playerCommandState = false;

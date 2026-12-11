@@ -37,7 +37,7 @@ public class PaperPlayerLoginConnection extends ReadablePlayerCookieConnectionIm
 
 	@Nullable
 	public PlayerProfile getAuthenticatedProfile() {
-		return this.packetListener.authenticatedProfile == null ? null : CraftPlayerProfile.asBukkitCopy(this.packetListener.authenticatedProfile);
+		return this.packetListener.resolvedUserProfile == null ? null : CraftPlayerProfile.asBukkitCopy(this.packetListener.resolvedUserProfile);
 	}
 
 	@Nullable
@@ -50,7 +50,9 @@ public class PaperPlayerLoginConnection extends ReadablePlayerCookieConnectionIm
 	}
 
 	public InetSocketAddress getClientAddress() {
-		return (InetSocketAddress)packetListener_connection().channel.remoteAddress();
+		SocketAddress remote = packetListener_connection().channel.remoteAddress();
+        return remote instanceof InetSocketAddress inet ? inet
+                : new InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), 0);
 	}
 
 	@Nullable

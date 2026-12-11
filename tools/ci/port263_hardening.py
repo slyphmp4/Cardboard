@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Production-JAR 26.3 regression gate, including a real independent Fabric mod.
+"""Production-JAR 26.4 regression gate, including a real independent Fabric mod.
 
 Run after building Cardboard, tools/port263-fixture and the compat/torture plugins.
 The workload driver is the existing Linux STATUS/heap harness, not player bots.
@@ -30,7 +30,7 @@ OPTIONAL_COMPAT_WARNING_RE = re.compile(
 def download(url, target, algorithm=None, digest=None):
     target = Path(target)
     if not target.exists():
-        request = urllib.request.Request(url, headers={'User-Agent': 'Cardboard-26.3-compatibility-CI/1.0'})
+        request = urllib.request.Request(url, headers={'User-Agent': 'Cardboard-26.4-compatibility-CI/1.0'})
         with urllib.request.urlopen(request, timeout=120) as response:
             data = response.read()
         if digest and hashlib.new(algorithm, data).hexdigest() != digest:
@@ -160,7 +160,7 @@ def prepare(directory, stack):
     download(launcher_url, directory / 'fabric-server-launch.jar')
     copy = lambda source, target: shutil.copy2(source, directory / target)
     copy(jar, 'mods/Cardboard.jar')
-    fabric = next((cache / 'modules-2/files-2.1/net.fabricmc.fabric-api/fabric-api/0.166.2+26.3').rglob('*.jar'))
+    fabric = next((cache / 'modules-2/files-2.1/net.fabricmc.fabric-api/fabric-api/0.169.3+26.4').rglob('*.jar'))
     copy(fabric, 'mods/FabricAPI.jar')
     copy(ROOT / 'tools/port263-fixture/build/libs/cardboard-port263-fixture-1.0.0.jar', 'mods/Fixture.jar')
     for source in ['tools/port263-fixture/build/libs/CardboardPort263Audit.jar',
@@ -190,12 +190,22 @@ def start(directory, phase, java):
         if process.poll() is not None:
             raise RuntimeError(f'Server exited during startup: {process.returncode}')
         text = (directory / f'console-{phase}.log').read_text(encoding='utf-8', errors='replace')
-        return 'RCON running on' in text
+        return 'RCON running on' in text and 'Done (' in text
     try:
         wait_until(ready, 240, 'Server startup timed out')
         return process, output
     except BaseException:
-        stop(process, output)
+        # Startup failed. 26.4 rejects console commands before readiness.
+        try:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=15)
+        finally:
+            output.close()
         raise
 
 

@@ -1,20 +1,19 @@
 package io.papermc.paper.datacomponent.item;
 
-import com.google.common.base.Preconditions;
-import io.papermc.paper.adventure.PaperAdventure;
-import net.kyori.adventure.key.Key;
-import net.minecraft.core.Holder;
-import net.minecraft.sounds.SoundEvent;
+import java.util.Optional;
+import org.bukkit.Sound;
+import org.bukkit.craftbukkit.CraftSound;
 import org.bukkit.craftbukkit.util.Handleable;
+import org.checkerframework.checker.index.qual.NonNegative;
 import org.jspecify.annotations.Nullable;
 
-import java.util.Optional;
+import static io.papermc.paper.util.BoundChecker.requireNonNegative;
 
 public record PaperKineticWeapon(
     net.minecraft.world.item.component.KineticWeapon impl
 ) implements KineticWeapon, Handleable<net.minecraft.world.item.component.KineticWeapon> {
 
-    private static net.minecraft.world.item.component.KineticWeapon.Condition toNms(final Condition api) {
+    private static net.minecraft.world.item.component.KineticWeapon.Condition toNms(final KineticWeapon.Condition api) {
         if (api instanceof PaperKineticWeaponCondition(
             net.minecraft.world.item.component.KineticWeapon.Condition cond
         )) {
@@ -40,19 +39,19 @@ public record PaperKineticWeapon(
     }
 
     @Override
-    public @Nullable Condition dismountConditions() {
+    public KineticWeapon.@Nullable Condition dismountConditions() {
         return this.impl.dismountConditions().map(PaperKineticWeaponCondition::new)
             .orElse(null);
     }
 
     @Override
-    public @Nullable Condition knockbackConditions() {
+    public KineticWeapon.@Nullable Condition knockbackConditions() {
         return this.impl.knockbackConditions().map(PaperKineticWeaponCondition::new)
             .orElse(null);
     }
 
     @Override
-    public @Nullable Condition damageConditions() {
+    public KineticWeapon.@Nullable Condition damageConditions() {
         return this.impl.damageConditions().map(PaperKineticWeaponCondition::new)
             .orElse(null);
     }
@@ -68,26 +67,18 @@ public record PaperKineticWeapon(
     }
 
     @Override
-    public @Nullable Key sound() {
-        return this.impl.sound()
-            .map(Holder::value)
-            .map(SoundEvent::location)
-            .map(PaperAdventure::asAdventure)
-            .orElse(null);
+    public @Nullable Sound sound() {
+        return this.impl.sound().map(CraftSound::minecraftHolderToBukkit).orElse(null);
     }
 
     @Override
-    public @Nullable Key hitSound() {
-        return this.impl.hitSound()
-            .map(Holder::value)
-            .map(SoundEvent::location)
-            .map(PaperAdventure::asAdventure)
-            .orElse(null);
+    public @Nullable Sound hitSound() {
+        return this.impl.hitSound().map(CraftSound::minecraftHolderToBukkit).orElse(null);
     }
 
     public record PaperKineticWeaponCondition(
             net.minecraft.world.item.component.KineticWeapon.Condition impl
-    ) implements Condition, Handleable<net.minecraft.world.item.component.KineticWeapon.Condition> {
+    ) implements KineticWeapon.Condition, Handleable<net.minecraft.world.item.component.KineticWeapon.Condition> {
 
         @Override
         public net.minecraft.world.item.component.KineticWeapon.Condition getHandle() {
@@ -110,7 +101,7 @@ public record PaperKineticWeapon(
         }
     }
 
-    static final class BuilderImpl implements Builder {
+    static final class BuilderImpl implements KineticWeapon.Builder {
 
         private int contactCooldownTicks = 10;
         private int delayTicks = 0;
@@ -119,40 +110,38 @@ public record PaperKineticWeapon(
         private net.minecraft.world.item.component.KineticWeapon.@Nullable Condition knockbackConditions;
         private net.minecraft.world.item.component.KineticWeapon.@Nullable Condition damageConditions;
 
-        private @Nullable Key sound = null;
-        private @Nullable Key hitSound = null;
+        private @Nullable Sound sound = null;
+        private @Nullable Sound hitSound = null;
 
         private float damageMultiplier = 1;
         private float forwardMovement = 0.0F;
 
         @Override
-        public Builder contactCooldownTicks(final int ticks) {
-            Preconditions.checkArgument(ticks >= 0, "contactCooldownTicks must be non-negative");
-            this.contactCooldownTicks = ticks;
+        public KineticWeapon.Builder contactCooldownTicks(final @NonNegative int ticks) {
+            this.contactCooldownTicks = requireNonNegative(ticks, "contactCooldownTicks");
             return this;
         }
 
         @Override
-        public Builder delayTicks(final int ticks) {
-            Preconditions.checkArgument(ticks >= 0, "delayTicks must be non-negative");
-            this.delayTicks = ticks;
+        public KineticWeapon.Builder delayTicks(final @NonNegative int ticks) {
+            this.delayTicks = requireNonNegative(ticks, "delayTicks");
             return this;
         }
 
         @Override
-        public Builder dismountConditions(final @Nullable Condition condition) {
+        public KineticWeapon.Builder dismountConditions(final KineticWeapon.@Nullable Condition condition) {
             this.dismountConditions = condition == null ? null : toNms(condition);
             return this;
         }
 
         @Override
-        public Builder knockbackConditions(final @Nullable Condition condition) {
+        public KineticWeapon.Builder knockbackConditions(final KineticWeapon.@Nullable Condition condition) {
             this.knockbackConditions = condition == null ? null : toNms(condition);
             return this;
         }
 
         @Override
-        public Builder damageConditions(final @Nullable Condition condition) {
+        public KineticWeapon.Builder damageConditions(final KineticWeapon.@Nullable Condition condition) {
             this.damageConditions = condition == null ? null : toNms(condition);
             return this;
         }
@@ -170,13 +159,13 @@ public record PaperKineticWeapon(
         }
 
         @Override
-        public Builder sound(final @Nullable Key sound) {
+        public KineticWeapon.Builder sound(final @Nullable Sound sound) {
             this.sound = sound;
             return this;
         }
 
         @Override
-        public Builder hitSound(final @Nullable Key sound) {
+        public KineticWeapon.Builder hitSound(final @Nullable Sound sound) {
             this.hitSound = sound;
             return this;
         }
@@ -192,8 +181,8 @@ public record PaperKineticWeapon(
                     Optional.ofNullable(this.damageConditions),
                     this.forwardMovement,
                     this.damageMultiplier,
-                    Optional.ofNullable(this.sound).map(PaperAdventure::resolveSound),
-                    Optional.ofNullable(this.hitSound).map(PaperAdventure::resolveSound)
+                    Optional.ofNullable(this.sound).map(CraftSound::bukkitToMinecraftHolder),
+                    Optional.ofNullable(this.hitSound).map(CraftSound::bukkitToMinecraftHolder)
                 )
             );
         }

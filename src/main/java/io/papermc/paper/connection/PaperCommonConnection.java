@@ -35,7 +35,7 @@ public abstract class PaperCommonConnection<T extends ServerCommonPacketListener
     }
 
     public void transfer(String host, int port) {
-        ((ServerCommonPacketListenerImpl)this.handle).send(new ClientboundTransferPacket(host, port));
+        ((ServerCommonPacketListenerImpl)this.handle).send(new ClientboundTransferPacket(host, port, java.util.Map.of()));
     }
 
     public <T> T getClientOption(ClientOption<T> type) {

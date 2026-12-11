@@ -7,7 +7,7 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.craftbukkit.CraftRegistry;
 import org.bukkit.generator.structure.StructureType;
 
-public class CraftStructureType extends StructureType implements Holderable<net.minecraft.world.level.levelgen.structure.StructureType<?>> {
+public class CraftStructureType extends StructureType implements Holderable<net.minecraft.world.level.levelgen.structure.StructureType<?>>, io.papermc.paper.registry.PaperRegistryElement<net.minecraft.world.level.levelgen.structure.StructureType<?>, StructureType> {
 
     public static StructureType minecraftToBukkit(net.minecraft.world.level.levelgen.structure.StructureType<?> minecraft) {
         return CraftRegistry.minecraftToBukkit(minecraft, Registries.STRUCTURE_TYPE);

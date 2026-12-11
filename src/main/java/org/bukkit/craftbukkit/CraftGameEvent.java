@@ -6,7 +6,7 @@ import net.minecraft.core.registries.Registries;
 import org.bukkit.GameEvent;
 import org.bukkit.NamespacedKey;
 
-public class CraftGameEvent extends GameEvent implements Holderable<net.minecraft.world.level.gameevent.GameEvent> {
+public class CraftGameEvent extends GameEvent implements Holderable<net.minecraft.world.level.gameevent.GameEvent>, io.papermc.paper.registry.PaperRegistryElement<net.minecraft.world.level.gameevent.GameEvent, GameEvent> {
 
     public static GameEvent minecraftHolderToBukkit(Holder<net.minecraft.world.level.gameevent.GameEvent> minecraft) {
         return CraftRegistry.minecraftHolderToBukkit(minecraft, Registries.GAME_EVENT);

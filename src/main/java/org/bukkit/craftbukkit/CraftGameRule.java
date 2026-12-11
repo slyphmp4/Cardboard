@@ -10,7 +10,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jspecify.annotations.NullMarked;
 
 @NullMarked
-public class CraftGameRule<T> extends GameRule<T> implements Holderable<net.minecraft.world.level.gamerules.GameRule<T>> {
+public class CraftGameRule<T> extends GameRule<T> implements Holderable<net.minecraft.world.level.gamerules.GameRule<T>>, io.papermc.paper.registry.PaperRegistryElement<net.minecraft.world.level.gamerules.GameRule<T>, GameRule<T>> {
 
 	private final Holder<net.minecraft.world.level.gamerules.GameRule<T>> holder;
 

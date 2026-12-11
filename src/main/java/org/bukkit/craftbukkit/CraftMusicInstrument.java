@@ -13,7 +13,7 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.Sound;
 import org.jetbrains.annotations.NotNull;
 
-public class CraftMusicInstrument extends MusicInstrument implements io.papermc.paper.util.Holderable<Instrument> {
+public class CraftMusicInstrument extends MusicInstrument implements io.papermc.paper.util.Holderable<Instrument>, io.papermc.paper.registry.PaperRegistryElement<Instrument, MusicInstrument> {
 
     public static MusicInstrument minecraftHolderToBukkit(Holder<Instrument> minecraft) {
         return CraftRegistry.minecraftHolderToBukkit(minecraft, Registries.INSTRUMENT); // Paper - switch to Holder

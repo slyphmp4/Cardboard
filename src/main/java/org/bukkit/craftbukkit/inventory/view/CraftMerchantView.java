@@ -32,4 +32,15 @@ public class CraftMerchantView extends CraftInventoryView<MerchantMenu, Merchant
     	return null; // TODO
         // return this.trader.getCraftMerchant();
     }
+
+    @Override
+    public void updateRecipes() {
+        var handle = ((org.bukkit.craftbukkit.entity.CraftHumanEntity) getPlayer()).getHandle();
+        if (!(handle instanceof net.minecraft.server.level.ServerPlayer player) || player.containerMenu != this.container) return;
+        this.container.updateSellItem();
+        int level = this.trader instanceof net.minecraft.world.entity.npc.villager.Villager villager
+                ? villager.getVillagerData().level() : 1;
+        player.sendMerchantOffers(this.container.containerId, this.trader.getOffers(), level, this.trader.getVillagerXp(),
+                this.trader.showProgressBar(), this.trader.canRestock());
+    }
 }

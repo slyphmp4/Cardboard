@@ -64,7 +64,7 @@ implements org.bukkit.inventory.meta.components.EquippableComponent {
         Boolean swappable = SerializableMeta.getObject(Boolean.class, map, "swappable", true);
         Boolean damageOnHurt = SerializableMeta.getObject(Boolean.class, map, "damage-on-hurt", true);
         Boolean equipOnInteract = SerializableMeta.getObject(Boolean.class, map, "equip-on-interact", true);
-        this.handle = new Equippable(slot, equipSound != null ? CraftSound.bukkitToMinecraftHolder(equipSound) : SoundEvents.ARMOR_EQUIP_GENERIC, Optional.ofNullable(model).map(Identifier::parse).map(k -> ResourceKey.create(EquipmentAssets.ROOT_ID, k)), Optional.ofNullable(cameraOverlay).map(Identifier::parse), Optional.ofNullable(allowedEntities), dispensable != null ? dispensable : true, swappable != null ? swappable : true, damageOnHurt != null ? damageOnHurt : true, equipOnInteract != null ? equipOnInteract : false, false, BuiltInRegistries.SOUND_EVENT.wrapAsHolder(SoundEvents.SHEARS_SNIP));
+        this.handle = new Equippable(slot, Optional.of(equipSound != null ? CraftSound.bukkitToMinecraftHolder(equipSound) : SoundEvents.ARMOR_EQUIP_GENERIC), Optional.ofNullable(model).map(Identifier::parse).map(k -> ResourceKey.create(EquipmentAssets.ROOT_ID, k)), Optional.ofNullable(cameraOverlay).map(Identifier::parse), Optional.ofNullable(allowedEntities), dispensable != null ? dispensable : true, swappable != null ? swappable : true, damageOnHurt != null ? damageOnHurt : true, equipOnInteract != null ? equipOnInteract : false, false, Optional.of(SoundEvents.SHEARS_SNIP));
     }
 
     public Map<String, Object> serialize() {
@@ -100,11 +100,11 @@ implements org.bukkit.inventory.meta.components.EquippableComponent {
     }
 
     public Sound getEquipSound() {
-        return CraftSound.minecraftToBukkit(this.handle.equipSound().value());
+        return this.handle.equipSound().map(CraftSound::minecraftHolderToBukkit).orElse(null);
     }
 
     public void setEquipSound(Sound sound) {
-        this.handle = new Equippable(this.handle.slot(), sound != null ? CraftSound.bukkitToMinecraftHolder(sound) : SoundEvents.ARMOR_EQUIP_GENERIC, this.handle.assetId(), this.handle.cameraOverlay(), this.handle.allowedEntities(), this.handle.dispensable(), this.handle.swappable(), this.handle.damageOnHurt(), this.handle.equipOnInteract(), this.handle.canBeSheared(), this.handle.shearingSound());
+        this.handle = new Equippable(this.handle.slot(), Optional.ofNullable(sound).map(CraftSound::bukkitToMinecraftHolder), this.handle.assetId(), this.handle.cameraOverlay(), this.handle.allowedEntities(), this.handle.dispensable(), this.handle.swappable(), this.handle.damageOnHurt(), this.handle.equipOnInteract(), this.handle.canBeSheared(), this.handle.shearingSound());
     }
 
     public NamespacedKey getModel() {
@@ -205,12 +205,12 @@ implements org.bukkit.inventory.meta.components.EquippableComponent {
 
 	@Override
 	public @Nullable Sound getShearingSound() {
-		return CraftSound.minecraftHolderToBukkit(this.handle.shearingSound());
+		return this.handle.shearingSound().map(CraftSound::minecraftHolderToBukkit).orElse(null);
 	}
 
 	@Override
 	public void setShearingSound(@Nullable Sound sound) {
-        this.handle = new Equippable(this.handle.slot(), this.handle.equipSound(), this.handle.assetId(), this.handle.cameraOverlay(), this.handle.allowedEntities(), this.handle.dispensable(), this.handle.swappable(), this.handle.damageOnHurt(), this.handle.equipOnInteract(), this.handle.canBeSheared(), (sound != null) ? CraftSound.bukkitToMinecraftHolder(sound) : BuiltInRegistries.SOUND_EVENT.wrapAsHolder(SoundEvents.SHEARS_SNIP));
+        this.handle = new Equippable(this.handle.slot(), this.handle.equipSound(), this.handle.assetId(), this.handle.cameraOverlay(), this.handle.allowedEntities(), this.handle.dispensable(), this.handle.swappable(), this.handle.damageOnHurt(), this.handle.equipOnInteract(), this.handle.canBeSheared(), Optional.ofNullable(sound).map(CraftSound::bukkitToMinecraftHolder));
 	}
 }
 

@@ -90,7 +90,7 @@ public abstract class CraftRegionAccessor implements RegionAccessor {
     }
 
     public Biome getBiome(int x, int y, int z) {
-        return CraftBiome.minecraftHolderToBukkit(this.getHandle().getNoiseBiome(x >> 2, y >> 2, z >> 2));
+        return CraftBiome.minecraftHolderToBukkit(this.getHandle().getBiome(x, y, z));
     }
 
     public Biome getComputedBiome(int x, int y, int z) {

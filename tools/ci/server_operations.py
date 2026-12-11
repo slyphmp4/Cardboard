@@ -93,7 +93,8 @@ def one(mode, java):
         else:
             def ready():
                 path = directory / 'console-child.log'
-                return path.exists() and 'RCON running on' in path.read_text(errors='replace')
+                log = path.read_text(errors='replace') if path.exists() else ''
+                return 'RCON running on' in log and 'Done (' in log
             wait_for(ready, 240, 'Configured startup script did not start a second server')
             started = json.loads((directory / 'restart-fixture-started.json').read_text())['pid']
             child_pids = (directory / 'child-pids.txt').read_text().splitlines()

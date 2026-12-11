@@ -38,7 +38,6 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
 
-import me.isaiah.common.GameVersion;
 import net.kyori.adventure.dialog.DialogLike;
 import net.kyori.adventure.identity.Identity;
 import net.kyori.adventure.inventory.Book;
@@ -352,7 +351,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
     public int getProtocolVersion() {
         if (getHandle().connection == null) return -1;
         //return ((ConnectionBridge)getHandle().connection.connection).protocolVersion; // TODO
-        return GameVersion.INSTANCE.getProtocolVersion();
+        return net.minecraft.SharedConstants.getCurrentVersion().protocolVersion();
     }
 
     @Override

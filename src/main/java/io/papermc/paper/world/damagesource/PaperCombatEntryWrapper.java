@@ -21,7 +21,7 @@ public record PaperCombatEntryWrapper(net.minecraft.world.damagesource.CombatEnt
     }
 
     public @Nullable FallLocationType getFallLocationType() {
-        return Optionull.map(this.handle.fallLocation(), PaperCombatTrackerWrapper::minecraftToPaper);
+        return Optionull.map(this.handle.fellFromLocation(), PaperCombatTrackerWrapper::minecraftToPaper);
     }
 
     public float getFallDistance() {
