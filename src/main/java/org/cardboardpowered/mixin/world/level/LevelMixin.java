@@ -68,16 +68,8 @@ public abstract class LevelMixin implements LevelBridge {
     }
     
     @Inject(method = "<init>", at = @At("TAIL"))
-    public void init(WritableLevelData a, ResourceKey<?> b, RegistryAccess rm, Holder<DimensionType> registryEntry, boolean f, boolean g, long h, int i, CallbackInfo ci) {
-
-        if (!(((Level) (Object) this) instanceof ServerLevel)) {
-            System.out.println("CLIENT WORLD!");
-            return;
-        }
-
-        Level thiz = (Level) (Object) this;
-        ServerLevel nms = ((ServerLevel) thiz);
-    	CardboardMod.on_world_init_mc(nms);
+    public void init(CallbackInfo ci) {
+        if ((Object) this instanceof ServerLevel level) CardboardMod.on_world_init_mc(level);
     }
     
     public CraftWorld getWorld() {

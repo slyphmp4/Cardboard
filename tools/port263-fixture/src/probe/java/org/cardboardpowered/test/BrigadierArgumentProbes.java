@@ -207,7 +207,10 @@ public final class BrigadierArgumentProbes {
         String id = "00112233-4455-6677-8899-aabbccddeeff";
         require(dispatcher.execute("probe " + id, source) == 7 && seen.get().equals("converted:" + id), "Custom argument returned native rather than API result");
         var message = new AtomicReference<java.util.concurrent.CompletableFuture<net.kyori.adventure.chat.SignedMessage>>();
-        dispatcher.register(Commands.literal("message").then(Commands.argument("text", ArgumentTypes.signedMessage()).executes(context -> {
+        // A plain Brigadier dispatcher supplies CommandSourceStack, while this native argument
+        // needs the scoped ParseContext. Resolve it in the same scope as the other argument probes.
+        ArgumentType<SignedMessageResolver> signed = ArgumentTypes.signedMessage()::parse;
+        dispatcher.register(Commands.literal("message").then(Commands.argument("text", signed).executes(context -> {
             var resolver = context.getArgument("text", SignedMessageResolver.class);
             require(resolver.content().equals("argument message"), "Message content changed");
             var future = resolver.resolveSignedMessage("text", context);

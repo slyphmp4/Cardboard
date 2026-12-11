@@ -454,7 +454,9 @@ public class VanillaArgumentProviderImpl implements VanillaArgumentProvider {
 
         @Override
         public <S> P parse(final StringReader reader, final S source) throws CommandSyntaxException {
-            return this.converter.convert(this.nmsBase.parse(reader, source));
+            Object context = source instanceof net.minecraft.commands.CommandSourceStack stack
+                    ? net.minecraft.commands.ParseContext.of(stack) : source;
+            return this.converter.convert(this.nmsBase.parse(reader, context));
         }
 
         @Override

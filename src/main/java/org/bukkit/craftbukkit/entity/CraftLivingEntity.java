@@ -776,6 +776,9 @@ public class CraftLivingEntity extends CraftEntity implements LivingEntity {
         if (Snowball.class.isAssignableFrom(projectile)) {
             launch = new net.minecraft.world.entity.projectile.throwableitemprojectile.Snowball(world, this.getHandle(), new net.minecraft.world.item.ItemStack(Items.SNOWBALL));
             ((ThrowableProjectile)launch).shootFromRotation(this.getHandle(), this.getHandle().getXRot(), this.getHandle().getYRot(), 0.0f, 1.5f, 1.0f);
+        } else if (org.bukkit.entity.IceBall.class.isAssignableFrom(projectile)) {
+            launch = new net.minecraft.world.entity.projectile.throwableitemprojectile.IceBall(world, this.getHandle(), new net.minecraft.world.item.ItemStack(Items.ICE_BALL));
+            ((ThrowableProjectile) launch).shootFromRotation(this.getHandle(), this.getHandle().getXRot(), this.getHandle().getYRot(), 0.0F, net.minecraft.world.item.IceBallItem.PROJECTILE_SHOOT_POWER, 1.0F);
         } else if (Egg.class.isAssignableFrom(projectile)) {
             launch = new ThrownEgg(world, this.getHandle(), new net.minecraft.world.item.ItemStack(Items.EGG));
             ((ThrowableProjectile)launch).shootFromRotation(this.getHandle(), this.getHandle().getXRot(), this.getHandle().getYRot(), 0.0f, 1.5f, 1.0f);

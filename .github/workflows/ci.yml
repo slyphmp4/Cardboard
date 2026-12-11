@@ -293,9 +293,10 @@ jobs:
         if: failure()
         run: |
           mc="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/fabric-loom/26.4/minecraft-merged.jar"
-          javap -p -classpath "$mc" net.minecraft.core.Holder\$Direct net.minecraft.world.item.ItemStackTemplate net.minecraft.commands.CommandBox net.minecraft.core.registries.BuiltinRegistryBuilder
-          javap -p -classpath "$mc" net.minecraft.world.level.block.entity.JukeboxBlockEntity net.minecraft.server.network.ServerLoginPacketListenerImpl net.minecraft.server.network.ServerConfigurationPacketListenerImpl net.minecraft.server.network.ServerHandshakePacketListenerImpl
-          git grep -nE 'getDispatcher|ScopedValue|CommandBox|command(s/|Source)|LoginPacketListener|Jukebox|Frostbite|IceBall|CommandDispatcher\b' -- src/test | cut -c1-180 || true
+          javap -p -classpath "$mc" net.minecraft.world.item.IceBallItem net.minecraft.world.entity.projectile.Projectile net.minecraft.world.entity.animal.sheep.Sheep net.minecraft.world.level.chunk.storage.SerializableChunkData net.minecraft.server.level.ServerLevel | grep -E 'spawnProjectile|onHit|hitTarget|PROJECTILE|mobInteract|<init>|ServerLevel\(|[sS]tatus'
+          javap -p -c -classpath "$mc" net.minecraft.world.item.TridentItem net.minecraft.core.dispenser.ShootProjectileDispenseBehavior net.minecraft.world.level.material.FlowingFluid net.minecraft.network.chat.SignableCommand net.minecraft.world.entity.animal.sheep.Sheep net.minecraft.world.level.chunk.storage.SerializableChunkData | grep -E '^  (private|public|protected)|dstore|fstore|// .*([pP]ush|spawnProjectile|spreadTo|playSound|DYE|setColor|[sS]tatus|[sS]ign|[aA]rgument|chunk_data|DataVersion)'
+          git grep -nE 'callProjectileHitEvent|ProjectileDeflection|\.getLevelData\(|.getChunkStatusFromTag|["]\bStatus["]|\.getChunkGenerationState|ClassTweaker|\.getCommands\(' -- src/main/java | cut -c1-220 || true
+          for f in build/test-results/test/TEST-*.xml; do grep -A2 '<failure ' "$f" | head -10 || true; done
 
       - name: Upload Cardboard JAR
         if: success()

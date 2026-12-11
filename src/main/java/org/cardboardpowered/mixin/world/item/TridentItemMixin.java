@@ -20,21 +20,17 @@ import org.cardboardpowered.bridge.world.entity.EntityBridge;
 @Mixin(TridentItem.class)
 public class TridentItemMixin {
 
-    @Inject(at =
-    		@At(
-    				value = "INVOKE",
-    				target = "Lnet/minecraft/world/level/Level;playSound(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/entity/Entity;Lnet/minecraft/sounds/SoundEvent;Lnet/minecraft/sounds/SoundSource;FF)V"
-    		),
-    		method =
-    		"releaseUsing(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/LivingEntity;I)Z")
-    public void doBukkitEvent_PlayerRiptideEvent(ItemStack itemstack, Level world, LivingEntity entity, int i, CallbackInfoReturnable<Boolean> ci) {
-        // The riptide branch also runs as client prediction with a LocalPlayer
-        if (world.isClientSide()) return;
-        float k = EnchantmentHelper.getTridentSpinAttackStrength(itemstack, entity);
-        if (k > 0.0f) {
-            PlayerRiptideEvent event = new PlayerRiptideEvent((Player)((EntityBridge)entity).getBukkitEntity(), CraftItemStack.asCraftMirror(itemstack));
-            event.getPlayer().getServer().getPluginManager().callEvent(event);
-        }
+    @Inject(method = "releaseUsing", cancellable = true, at = @At(value = "INVOKE",
+        target = "Lnet/minecraft/world/entity/player/Player;push(DDD)V"))
+    private void cardboard$riptide(ItemStack stack, Level level, LivingEntity user, int ticks,
+            CallbackInfoReturnable<Boolean> cir,
+            @com.llamalad7.mixinextras.sugar.Local(ordinal = 0) double x,
+            @com.llamalad7.mixinextras.sugar.Local(ordinal = 1) double y,
+            @com.llamalad7.mixinextras.sugar.Local(ordinal = 2) double z) {
+        if (level.isClientSide()) return;
+        var event = new PlayerRiptideEvent((Player) user.getBukkitEntity(), CraftItemStack.asCraftMirror(stack),
+                new org.bukkit.util.Vector(x, y, z));
+        event.getPlayer().getServer().getPluginManager().callEvent(event);
+        if (event.isCancelled()) cir.setReturnValue(false);
     }
-
 }

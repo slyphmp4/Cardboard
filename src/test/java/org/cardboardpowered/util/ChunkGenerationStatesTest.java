@@ -36,9 +36,12 @@ class ChunkGenerationStatesTest {
         net.minecraft.server.Bootstrap.bootStrap();
         CompoundTag tag = new CompoundTag();
         tag.putInt("DataVersion", 100);
-        tag.putString("Status", "minecraft:full");
-        assertEquals(ChunkGenerationState.GENERATED, ChunkGenerationStates.fromSaved(Optional.of(tag), 100));
         tag.putString("Status", "minecraft:features");
+        tag.putString("status", "minecraft:full");
+        assertTrue(ChunkGenerationStates.isFull(Optional.of(tag)));
+        assertEquals(ChunkGenerationState.GENERATED, ChunkGenerationStates.fromSaved(Optional.of(tag), 100));
+        tag.putString("status", "minecraft:features");
+        assertFalse(ChunkGenerationStates.isFull(Optional.of(tag)));
         assertEquals(ChunkGenerationState.PARTIAL, ChunkGenerationStates.fromSaved(Optional.of(tag), 100));
         tag.put("below_zero_retrogen", new CompoundTag());
         assertEquals(ChunkGenerationState.OUTDATED, ChunkGenerationStates.fromSaved(Optional.of(tag), 100));

@@ -76,6 +76,15 @@ public class CheckMixinTargets {
                 String desc = name + " " + method.methodName() + " in " + selectors;
                 check(!methods.isEmpty(), desc);
                 if (methods.isEmpty()) continue;
+                if (type.endsWith("/Inject;")) {
+                    String handler = method.methodType().stringValue();
+                    int ci = handler.indexOf("Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo");
+                    if (ci > 1) {
+                        String args = handler.substring(0, ci) + ")";
+                        check(methods.stream().anyMatch(m -> m.methodType().stringValue().startsWith(args)),
+                                desc + " expects " + args + " but found " + methods.stream().map(m -> m.methodType().stringValue()).toList());
+                    }
+                }
                 for (var at : values(a, "at")) {
                     if (!(at instanceof AnnotationValue.OfAnnotation nested)) continue;
                     for (String ref : strings(nested.annotation(), "target")) {
