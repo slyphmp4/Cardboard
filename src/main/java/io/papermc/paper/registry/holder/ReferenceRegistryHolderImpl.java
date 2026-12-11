@@ -47,7 +47,7 @@ final class ReferenceRegistryHolderImpl<API extends Keyed & RegistryElement.Buil
     @Override
     public API value() {
         this.checkBound();
-        return CraftRegistry.minecraftHolderToBukkit(this.holder);
+        return CraftRegistry.minecraftHolderToBukkit(this.holder, this.holder.key().registryKey());
     }
 
     @Override

@@ -27,6 +27,10 @@ import org.bukkit.craftbukkit.entity.CraftHumanEntity;
 import org.bukkit.inventory.InventoryView;
 
 public interface AbstractContainerMenuBridge {
+    void cardboard$setValidator(java.util.function.Predicate<? super org.bukkit.entity.HumanEntity> validator);
+
+    boolean cardboard$canView(net.minecraft.world.entity.player.Player player);
+
 
     default InventoryView getBukkitView() {
         return null;

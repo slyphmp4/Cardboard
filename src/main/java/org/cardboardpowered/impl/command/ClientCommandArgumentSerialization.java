@@ -4,8 +4,18 @@ import com.mojang.brigadier.arguments.ArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import net.minecraft.commands.synchronization.ArgumentTypeInfo;
-import net.minecraft.commands.synchronization.ArgumentTypeInfos;
+import com.mojang.brigadier.arguments.BoolArgumentType;
+import com.mojang.brigadier.arguments.DoubleArgumentType;
+import com.mojang.brigadier.arguments.FloatArgumentType;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.LongArgumentType;
+import net.minecraft.commands.arguments.BooleanArgument;
+import net.minecraft.commands.arguments.DoubleArgument;
+import net.minecraft.commands.arguments.FloatArgument;
+import net.minecraft.commands.arguments.IntegerArgument;
+import net.minecraft.commands.arguments.LongArgument;
+import net.minecraft.commands.arguments.SerializableArgument;
+import net.minecraft.commands.arguments.StringArgument;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -30,21 +40,24 @@ public final class ClientCommandArgumentSerialization {
         throw new IllegalArgumentException("Native argument type nesting exceeds 64 wrappers");
     }
 
-    public static ArgumentTypeInfo.Template<?> forClient(ArgumentType<?> type) {
+    public static ArgumentType<?> forClient(ArgumentType<?> type) {
         type = nativeType(type);
-        try {
-            return ArgumentTypeInfos.unpack(type);
-        } catch (IllegalArgumentException exception) {
-            if (!exception.getMessage().startsWith("Unrecognized argument type ")) {
-                throw exception;
-            }
-            // The server continues to parse the original plugin argument.
-            // Only the client-side command tree gets a vanilla string type.
-            if (REPORTED.add(type.getClass())) {
-                LOGGER.warn("Plugin argument {} has no client serializer; sending it as a string", type.getClass().getName());
-            }
-            return ArgumentTypeInfos.unpack(StringArgumentType.string());
+        if (type instanceof SerializableArgument.BrigadierWrapper<?>) return type;
+        if (type instanceof StringArgumentType string) {
+            return switch (string.getType()) {
+                case SINGLE_WORD -> StringArgument.word();
+                case QUOTABLE_PHRASE -> StringArgument.string();
+                case GREEDY_PHRASE -> StringArgument.greedyString();
+            };
         }
+        if (type instanceof IntegerArgumentType integer) return IntegerArgument.integer(integer.getMinimum(), integer.getMaximum());
+        if (type instanceof LongArgumentType number) return LongArgument.longArg(number.getMinimum(), number.getMaximum());
+        if (type instanceof FloatArgumentType number) return FloatArgument.floatArg(number.getMinimum(), number.getMaximum());
+        if (type instanceof DoubleArgumentType number) return DoubleArgument.doubleArg(number.getMinimum(), number.getMaximum());
+        if (type instanceof BoolArgumentType) return BooleanArgument.bool();
+        if (REPORTED.add(type.getClass())) {
+            LOGGER.warn("Plugin argument {} has no client serializer, sending it as a string", type.getClass().getName());
+        }
+        return StringArgument.string();
     }
 }
-

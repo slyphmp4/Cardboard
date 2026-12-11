@@ -518,9 +518,24 @@ public abstract class ServerPlayerMixin extends PlayerMixin implements CommandSo
         } catch (Throwable throwable) {}
     }
 
+    @org.spongepowered.asm.mixin.Unique
+    private InventoryCloseEvent.Reason cardboard$closeReason = InventoryCloseEvent.Reason.UNKNOWN;
+
+    @com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = {"tick", "doTick"}, require = 2,
+        at = @At(value = "INVOKE", target = "Lnet/minecraft/world/inventory/AbstractContainerMenu;stillValid(Lnet/minecraft/world/entity/player/Player;)Z"))
+    private boolean cardboard$validateView(net.minecraft.world.inventory.AbstractContainerMenu menu, net.minecraft.world.entity.player.Player player,
+            com.llamalad7.mixinextras.injector.wrapoperation.Operation<Boolean> original) {
+        boolean valid = original.call(menu, player) &&
+                ((org.cardboardpowered.bridge.world.inventory.AbstractContainerMenuBridge) menu).cardboard$canView(player);
+        if (!valid) this.cardboard$closeReason = InventoryCloseEvent.Reason.CANT_USE;
+        return valid;
+    }
+
     @Inject(at = @At("HEAD"), method = "closeContainer")
     public void cardboard_doInventoryCloseEvent(CallbackInfo ci) {
-        org.bukkit.craftbukkit.event.CraftEventFactory.handleInventoryCloseEvent(((ServerPlayer)(Object)this), InventoryCloseEvent.Reason.UNKNOWN); // CraftBukkit
+        var reason = this.cardboard$closeReason;
+        this.cardboard$closeReason = InventoryCloseEvent.Reason.UNKNOWN;
+        org.bukkit.craftbukkit.event.CraftEventFactory.handleInventoryCloseEvent((ServerPlayer) (Object) this, reason);
     }
 
     @Override

@@ -1,5 +1,7 @@
 package org.cardboardpowered.impl.command;
 
+import org.cardboardpowered.bridge.commands.CommandsBridge;
+
 import com.google.common.base.Joiner;
 import com.mojang.brigadier.ParseResults;
 import com.mojang.brigadier.tree.CommandNode;
@@ -59,7 +61,7 @@ public final class MinecraftCommandWrapper extends BukkitCommand {
             return true;
         }
 
-        this.dispatcher.performPrefixedCommand(
+        source.getServer().getCommands().performPrefixedCommand(
                 source,
                 this.toDispatcher(args, this.getName())
         );
@@ -83,8 +85,7 @@ public final class MinecraftCommandWrapper extends BukkitCommand {
         }
 
         ParseResults<CommandSourceStack> parsed =
-                this.dispatcher
-                        .getDispatcher()
+                CommandsBridge.dispatcher(this.dispatcher)
                         .parse(
                                 this.toDispatcher(args, this.getName()),
                                 source
@@ -92,8 +93,7 @@ public final class MinecraftCommandWrapper extends BukkitCommand {
 
         List<String> results = new ArrayList<>();
 
-        this.dispatcher
-                .getDispatcher()
+        CommandsBridge.dispatcher(this.dispatcher)
                 .getCompletionSuggestions(parsed)
                 .thenAccept(
                         suggestions ->

@@ -22,6 +22,12 @@ public abstract class CraftAbstractLocationInventoryViewBuilder<V extends Invent
     }
 
     @Override
+    public LocationInventoryViewBuilder<V> validator(java.util.function.Predicate<? super org.bukkit.entity.HumanEntity> validator) {
+        this.validator = validator;
+        return this;
+    }
+
+    @Override
     public LocationInventoryViewBuilder<V> title(final @Nullable Component title) {
         return (LocationInventoryViewBuilder<V>) super.title(title);
     }

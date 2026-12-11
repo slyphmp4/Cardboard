@@ -25,6 +25,14 @@ public abstract class CraftAbstractInventoryViewBuilder<V extends InventoryView>
         this.handle = handle;
     }
 
+    protected java.util.function.Predicate<? super org.bukkit.entity.HumanEntity> validator;
+
+    @Override
+    public InventoryViewBuilder<V> validator(java.util.function.Predicate<? super org.bukkit.entity.HumanEntity> validator) {
+        this.validator = validator;
+        return this;
+    }
+
     @Override
     public InventoryViewBuilder<V> title(final @Nullable Component title) {
         this.title = title;
@@ -41,6 +49,7 @@ public abstract class CraftAbstractInventoryViewBuilder<V extends InventoryView>
         final ServerPlayer serverPlayer = (ServerPlayer) craftHuman.getHandle();
 
         final AbstractContainerMenu container = buildContainer(serverPlayer);
+        ((AbstractContainerMenuBridge)container).cardboard$setValidator(this.validator);
         ((AbstractContainerMenuBridge)container).cardboard$setCheckReachable(this.checkReachable);
         ((AbstractContainerMenuBridge)container).setTitle(this.title != null ? PaperAdventure.asVanilla(this.title) : this.defaultTitle);
         return (V) ((AbstractContainerMenuBridge)container).getBukkitView();

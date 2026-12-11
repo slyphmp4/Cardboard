@@ -28,6 +28,12 @@ public class CraftMerchantInventoryViewBuilder<V extends InventoryView> extends 
     }
 
     @Override
+    public MerchantInventoryViewBuilder<V> validator(java.util.function.Predicate<? super org.bukkit.entity.HumanEntity> validator) {
+        this.validator = validator;
+        return this;
+    }
+
+    @Override
     public MerchantInventoryViewBuilder<V> title(final @Nullable Component title) {
         return (MerchantInventoryViewBuilder<V>) super.title(title);
     }
@@ -59,6 +65,7 @@ public class CraftMerchantInventoryViewBuilder<V extends InventoryView> extends 
 
         container = new MerchantMenu(((ServerPlayerBridge)player).cardboard$nextContainerCounter(), serverPlayer.getInventory(), this.merchant);
 
+        ((AbstractContainerMenuBridge)container).cardboard$setValidator(this.validator);
         ((AbstractContainerMenuBridge)container).cardboard$setCheckReachable(super.checkReachable);
         setDefaultTitle(this.merchant);
         ((AbstractContainerMenuBridge)container).setTitle(super.title != null ? PaperAdventure.asVanilla(this.title) : super.defaultTitle);
@@ -85,6 +92,7 @@ public class CraftMerchantInventoryViewBuilder<V extends InventoryView> extends 
         final CraftMerchantInventoryViewBuilder<V> copy = new CraftMerchantInventoryViewBuilder<>(super.handle);
         copy.checkReachable = super.checkReachable;
         copy.merchant = this.merchant;
+        copy.validator = this.validator;
         copy.title = title;
         return copy;
     }

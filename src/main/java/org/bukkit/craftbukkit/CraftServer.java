@@ -18,6 +18,8 @@
  */
 package org.bukkit.craftbukkit;
 
+import org.cardboardpowered.bridge.commands.CommandsBridge;
+
 import com.destroystokyo.paper.entity.ai.MobGoals;
 import com.destroystokyo.paper.entity.ai.PaperMobGoals;
 import com.destroystokyo.paper.profile.CraftPlayerProfile;
@@ -504,7 +506,7 @@ public class CraftServer extends CardboardAbstractServer implements Server {
         Commands dispatcher = (this.vanillaCommandManager = server.getCommands());
 
         // Build a list of all Vanilla commands and create wrappers
-        for (CommandNode<CommandSourceStack> cmd : dispatcher.getDispatcher().getRoot().getChildren()) {
+        for (CommandNode<CommandSourceStack> cmd : CommandsBridge.dispatcher(dispatcher).getRoot().getChildren()) {
             if (cmd.getCommand() != null && cmd.getCommand() instanceof BukkitCommandWrapper)
                 continue;
             commandMap.register("minecraft", new MinecraftCommandWrapper(dispatcher, cmd));
@@ -549,27 +551,28 @@ public class CraftServer extends CardboardAbstractServer implements Server {
 
     @SuppressWarnings("unchecked")
     private void syncCommands() {
-        // Clear existing commands
-        Commands dispatcher = ((MinecraftServerBridge) server).setCommandManager(new Commands(Commands.CommandSelection.ALL, CommandBuildContext.simple(console.registryAccess(), console.getWorldData().enabledFeatures())));
-
-        // Register all commands, vanilla ones will be using the old dispatcher references
-        for (Map.Entry<String, Command> entry : commandMap.getKnownCommands().entrySet()) {
-            String label = entry.getKey();
-            Command command = entry.getValue();
-
-            if (command instanceof MinecraftCommandWrapper) {
-                LiteralCommandNode<CommandSourceStack> node = (LiteralCommandNode<CommandSourceStack>) ((MinecraftCommandWrapper) command).vanillaCommand;
-                if (!node.getLiteral().equals(label)) {
-                    LiteralCommandNode<CommandSourceStack> clone = new LiteralCommandNode<CommandSourceStack>(label, node.getCommand(), node.getRequirement(), node.getRedirect(), node.getRedirectModifier(), node.isFork());
-
-                    for (CommandNode<CommandSourceStack> child : node.getChildren())
-                        clone.addChild(child);
-                    node = clone;
+        // Register everything before Minecraft snapshots the parse and suggestion trees.
+        Commands dispatcher = new Commands(target -> {
+            for (var node : CommandsBridge.dispatcher(this.vanillaCommandManager).getRoot().getChildren()) {
+                if (!commandMap.getKnownCommands().containsKey(node.getName())) target.getRoot().addChild(node);
+            }
+            for (Map.Entry<String, Command> entry : commandMap.getKnownCommands().entrySet()) {
+                String label = entry.getKey();
+                if (entry.getValue() instanceof MinecraftCommandWrapper wrapper) {
+                    var node = (LiteralCommandNode<CommandSourceStack>) wrapper.vanillaCommand;
+                    if (!node.getLiteral().equals(label)) {
+                        var alias = new LiteralCommandNode<>(label, node.getCommand(), node.getRequirement(),
+                                node.getRedirect(), node.getRedirectModifier(), node.isFork());
+                        node.getChildren().forEach(alias::addChild);
+                        node = alias;
+                    }
+                    target.getRoot().addChild(node);
+                } else {
+                    new BukkitCommandWrapper(entry.getValue()).register(target, label);
                 }
-
-                dispatcher.getDispatcher().getRoot().addChild(node);
-            } else new BukkitCommandWrapper(entry.getValue()).register(dispatcher.getDispatcher(), label);
-        }
+            }
+        });
+        ((MinecraftServerBridge) server).setCommandManager(dispatcher);
 
         // Refresh commands
         for (ServerPlayer player : getHandle().getPlayers())
@@ -1116,7 +1119,7 @@ public class CraftServer extends CardboardAbstractServer implements Server {
 					theCommand = commandLine;
 				}
 
-				int result = vanillaCommandManager.dispatcher.execute(theCommand, source);
+				int result = CommandsBridge.dispatcher(vanillaCommandManager).execute(theCommand, source);
 				return result != -1;
 			} catch(CommandSyntaxException e) {
 				if(e.getType() != CommandSyntaxException

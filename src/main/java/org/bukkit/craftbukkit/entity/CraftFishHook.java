@@ -14,6 +14,19 @@ import org.bukkit.entity.FishHook;
 import org.bukkit.inventory.EquipmentSlot;
 
 public class CraftFishHook extends CraftProjectile implements FishHook {
+    private float maxFishHookDistance = 32.0F;
+
+    @Override
+    public void setMaxFishHookDistance(float distance) {
+        if (!Float.isFinite(distance) || distance <= 0) throw new IllegalArgumentException("Distance must be finite and positive");
+        this.maxFishHookDistance = distance;
+    }
+
+    @Override
+    public float getMaxFishHookDistance() {
+        return this.maxFishHookDistance;
+    }
+
 
     private double biteChance = -1;
 

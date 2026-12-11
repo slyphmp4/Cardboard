@@ -53,6 +53,19 @@ public abstract class AbstractContainerMenuMixin implements AbstractContainerMen
 
     public boolean checkReachable = true;
 
+    @org.spongepowered.asm.mixin.Unique
+    private java.util.function.Predicate<? super org.bukkit.entity.HumanEntity> cardboard$validator;
+
+    @Override
+    public void cardboard$setValidator(java.util.function.Predicate<? super org.bukkit.entity.HumanEntity> validator) {
+        this.cardboard$validator = validator;
+    }
+
+    @Override
+    public boolean cardboard$canView(net.minecraft.world.entity.player.Player player) {
+        return this.cardboard$validator == null || this.cardboard$validator.test((org.bukkit.entity.HumanEntity) player.getBukkitEntity());
+    }
+
     @Override
     public InventoryView getBukkitView() {
         CraftInventory cbi = new CraftInventory(new SimpleContainer( ((AbstractContainerMenu)(Object)this).getItems().toArray(new ItemStack[0]) ));

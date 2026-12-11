@@ -32,7 +32,7 @@ import static io.papermc.paper.util.converter.Converter.direct;
 import static io.papermc.paper.util.converter.Converter.identity;
 import static io.papermc.paper.util.converter.Converters.entity;
 import static io.papermc.paper.util.converter.Converters.unvalued;
-import static io.papermc.paper.util.converter.Converters.wrapper;
+import org.cardboardpowered.bridge.world.level.LevelBridge;
 
 public final class PaperLootContext {
 
@@ -55,7 +55,7 @@ public final class PaperLootContext {
     }
 
     public static LootContext fromVanilla(final net.minecraft.world.level.storage.loot.LootContext context) {
-        final LootContext.Builder builder = LootContext.builder(context.getLevel().getWorld())
+        final LootContext.Builder builder = LootContext.builder(((LevelBridge) context.getLevel()).cardboard$getWorld())
             .withRandom(new RandomSourceWrapper.RandomWrapper(context.getRandom()))
             .luck(context.getLuck());
         for (final ContextKey<?> key : Key.BRIDGE.keySet()) { // not ideal
@@ -99,13 +99,14 @@ public final class PaperLootContext {
             register(LootContextParams.INTERACTING_ENTITY, entity);
             register(LootContextParams.TARGET_ENTITY, entity);
             register(LootContextParams.LAST_DAMAGE_PLAYER, entity(Player.class, CraftHumanEntity.class));
-            register(LootContextParams.DAMAGE_SOURCE, wrapper(CraftDamageSource::new));
+            register(LootContextParams.DAMAGE_SOURCE, direct(CraftDamageSource::new, CraftDamageSource::getHandle));
             register(LootContextParams.ATTACKING_ENTITY, entity);
             register(LootContextParams.DIRECT_ATTACKING_ENTITY, entity);
             register(LootContextParams.ORIGIN, direct(MCUtil::toPosition, MCUtil::toVec3));
-            register(LootContextParams.BLOCK_STATE, direct(BlockState::asBlockData, CraftBlockData::getState));
-            register(LootContextParams.BLOCK_ENTITY, direct(CraftBlockStates::getTileState, state -> ((CraftBlockEntityState<?>) state).getSnapshot()));
-            register(LootContextParams.TOOL, direct(CraftItemStack::asBukkitCopy, CraftItemStack::asNMSCopy));
+            register(LootContextParams.BLOCK_STATE, direct(CraftBlockData::fromData, CraftBlockData::getState));
+            register(LootContextParams.BLOCK_ENTITY, direct(block -> (org.bukkit.block.TileState) CraftBlockStates.getBlockState(
+                ((LevelBridge) java.util.Objects.requireNonNull(block.getLevel())).cardboard$getWorld(), block.getBlockPos(), block.getBlockState(), block), state -> ((CraftBlockEntityState<?>) state).getSnapshot()));
+            register(LootContextParams.TOOL, direct(item -> CraftItemStack.asBukkitCopy(item.create()), CraftItemStack::asNMSCopy));
             register(LootContextParams.EXPLOSION_RADIUS, identity());
             register(LootContextParams.ENCHANTMENT_LEVEL, identity());
             register(LootContextParams.ENCHANTMENT_ACTIVE, identity());

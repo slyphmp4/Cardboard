@@ -1,5 +1,7 @@
 package org.cardboardpowered.impl.command;
 
+import org.cardboardpowered.bridge.commands.CommandsBridge;
+
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
@@ -46,7 +48,7 @@ public final class CardboardCommands implements Commands {
     @SuppressWarnings("unchecked")
     @Override
     public CommandDispatcher<CommandSourceStack> getDispatcher() {
-        return (CommandDispatcher<CommandSourceStack>) (CommandDispatcher<?>) this.vanilla.getDispatcher();
+        return (CommandDispatcher<CommandSourceStack>) (CommandDispatcher<?>) CommandsBridge.dispatcher(this.vanilla);
     }
 
     @Override
@@ -70,9 +72,9 @@ public final class CardboardCommands implements Commands {
         String namespace = meta.getName().toLowerCase(Locale.ROOT);
 
         // Into the live dispatcher first, so the command works before the command map is next synced.
-        this.vanilla.getDispatcher().getRoot().addChild(vanillaNode);
+        CommandsBridge.dispatcher(this.vanilla).getRoot().addChild(vanillaNode);
         for (String alias : aliasList)
-            this.vanilla.getDispatcher().getRoot().addChild(cloneAs(alias, vanillaNode));
+            CommandsBridge.dispatcher(this.vanilla).getRoot().addChild(cloneAs(alias, vanillaNode));
 
         MinecraftCommandWrapper wrapper = new MinecraftCommandWrapper(this.vanilla, vanillaNode);
         // The node's own requires() already gates the command; a "minecraft.command.*" permission

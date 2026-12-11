@@ -38,4 +38,15 @@ public class CraftEnchantmentInventoryViewBuilder extends CraftAbstractLocationI
 
         return new EnchantmentMenu(((ServerPlayerBridge)player).cardboard$nextContainerCounter(), player.getInventory(), ContainerLevelAccess.create(this.world, this.position));
     }
+
+    @Override
+    public CraftEnchantmentInventoryViewBuilder copy() {
+        var copy = new CraftEnchantmentInventoryViewBuilder(this.handle);
+        copy.world = this.world;
+        copy.position = this.position;
+        copy.checkReachable = this.checkReachable;
+        copy.title = this.title;
+        copy.validator = this.validator;
+        return copy;
+    }
 }

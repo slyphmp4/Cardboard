@@ -115,7 +115,7 @@ public class Conversions implements RegistryFactory {
         final RegistryEntryMeta.Buildable<M, A, B> meta = getDirectHolderBuildableMeta(registryKey);
         final PaperRegistryBuilderFactory<M, A, B> builderFactory = this.createRegistryBuilderFactory(registryKey, meta);
         value.accept(builderFactory);
-        return meta.registryTypeMapper().createBukkit(Holder.direct(builderFactory.requireBuilder().build()));
+        return meta.registryTypeMapper().createBukkit(new Holder.Direct<>(builderFactory.requireBuilder().build()));
     }
 
     public <M, A extends Keyed, B extends PaperRegistryBuilder<M, A>> Holder.Direct<M> createHolderFromBuilder(final RegistryKey<A> registryKey, final Consumer<? super PaperRegistryBuilderFactory<M, A, B>> value) {
