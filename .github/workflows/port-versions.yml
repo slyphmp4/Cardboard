@@ -24,22 +24,22 @@ jobs:
         with:
           cache-read-only: false
           cache-write-only: false
-      - name: Resolve API checksums and verify class signatures
-        run: |
-          echo "tasks.withType(JavaCompile).configureEach { options.compilerArgs.addAll(['-Xmaxerrs', '3000']) }" > "$RUNNER_TEMP/limits.gradle"
-          echo "allprojects { apply from: '$RUNNER_TEMP/limits.gradle' }" > "$RUNNER_TEMP/port.gradle"
-          ./gradlew compileJava --max-workers=3 --no-daemon -I "$RUNNER_TEMP/port.gradle" --console=plain
-      - name: Inspect changed API contracts
+      - name: Prepare Minecraft classes
+        run: ./gradlew help --no-daemon
+      - name: Compare access widener to the game
+        run: java tools/ci/CheckAccessWidener.java "${GRADLE_USER_HOME:-$HOME/.gradle}/caches/fabric-loom/26.4/minecraft-merged.jar"
+      - name: Review migration targets
         if: always()
         run: |
-          cache="${GRADLE_USER_HOME:-$HOME/.gradle}/caches"
-          find "$cache/fabric-loom/26.4" -name '*.jar'
-          paper="$cache/modules-2/files-2.1/io.papermc.paper/paper-api/26.4.build.64-alpha"
-          find "$paper" -name '*.jar' -exec sha256sum {} \;
-          find "$paper" -name '*.pom' -exec grep -A2 'adventure-bom' {} \;
-          git grep -nE 'getProtocolVersion\(|startClientVerification|cardboard\$canPlayerLogin|\.initUUID\(|\.fireEvents\(|ClientCommandArgumentSerialization|DISPENSER_REGISTRY' -- src
-          mc=$(find "$cache/fabric-loom/26.4" -iname 'minecraft-merged*.jar' -print -quit)
-          if [[ -z "$mc" ]]; then mc=$(find "$cache/fabric-loom/26.4" -iname 'minecraft-client*.jar' -print -quit); fi
-          jar tf "$mc" | grep -Ei 'dispense.*class|Frostbite|IceBall|Serializable.*Argument|ClientCommand|HostName|BlockSoundSet|PermissionProviderCheck'
-          javap -p -classpath "$mc" net.minecraft.network.protocol.handshake.ClientIntentionPacket net.minecraft.network.protocol.game.ClientboundCommandsPacket net.minecraft.commands.Commands net.minecraft.server.permissions.PermissionProviderCheck
-          javap -p -c -classpath "$mc" net.minecraft.server.network.ServerLoginPacketListenerImpl net.minecraft.server.network.ServerHandshakePacketListenerImpl
+          mc="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/fabric-loom/26.4/minecraft-merged.jar"
+          git grep -nE 'RegistryInfoLookup|HolderLookupAdapter|\.getDispatcher\(|\.dispatcher\b|[sS]oundType\b|CraftSoundGroup|authenticatedProfile|ServerLoginPacketListenerImpl|\.isPersistent\(|doCheckFallDamage|ConsoleInput|RegistryBootstrap|fallLocation\(|eventFired|extend-enum|withRegistry\(' -- src | cut -c1-300
+          jar tf "$mc" | grep -Ei 'RegistryLookup|RegistryInfo|Console|SuggestionBox|CommandNode|ParseBox|PermissionProvider|ArgumentWrapper|ArgumentAdapter|Serializable.*Argument|[fF]allLocation|BlockSoundSet|RegistryDataLoader|RegistryOps|ServerboundLoginAcknowledgedPacket|world/clock' | grep -F '.class'
+          javap -p -classpath "$mc" net.minecraft.commands.{ParseBox,ParseBox\$Result,SuggestionBox,CommandBuildContext,CommandSourceStack} net.minecraft.commands.arguments.{SerializableArgument,SerializableArgument\$BrigadierWrapper,ResourceArgument,ResourceOrIdArgument,EntityArgument,MessageArgument,SignedArgument} net.minecraft.commands.suggestions.{SuggestionProviders,SuggestionContext} net.minecraft.server.permissions.{PermissionProviderCheck,PermissionCheck} net.minecraft.server.network.ServerGamePacketListenerImpl net.minecraft.network.protocol.login.ServerboundLoginAcknowledgedPacket net.minecraft.core.dispenser.{BlockSource,DispenseBehavior,DispenseBehavior\$DispenseResult,PlaceBoatDispenseBehavior,ShearDispenseBehavior,ShootProjectileDispenseBehavior} net.minecraft.world.level.block.sounds.BlockSoundSet net.minecraft.world.level.block.entity.JukeboxBlockEntity net.minecraft.server.dedicated.DedicatedServer net.minecraft.resources.{RegistryOps,RegistryDataLoader,RegistryDataLoader\$ResourceManagerRegistryLoadTask} net.minecraft.world.level.material.{FluidState,FlowingFluid} net.minecraft.world.level.LevelReader net.minecraft.world.level.levelgen.RandomState net.minecraft.world.entity.projectile.throwableitemprojectile.IceBall net.minecraft.world.entity.monster.zombie.Frostbite || exit 1
+      - name: Check call sites
+        if: always()
+        run: |
+          mc="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/fabric-loom/26.4/minecraft-merged.jar"
+          javap -p -c -classpath "$mc" net.minecraft.commands.{ParseBox,SuggestionBox,Commands} net.minecraft.world.level.block.DispenserBlock net.minecraft.core.dispenser.{PlaceBoatDispenseBehavior,ShearDispenseBehavior,DispenseBehavior} | grep -E '^  (private|public|protected)|// (InterfaceMethod|Method|Field) ' 
+          javap -p -classpath "$mc" net.minecraft.world.entity.{Entity,LivingEntity,Mob} net.minecraft.server.level.ServerPlayer net.minecraft.world.level.{Level,LevelAccessor,LevelReader} net.minecraft.server.MinecraftServer net.minecraft.server.level.ServerLevel net.minecraft.world.level.storage.LevelData net.minecraft.core.registries.BuiltInRegistries net.minecraft.world.item.component.TooltipDisplay net.minecraft.world.level.block.state.BlockBehaviour\$BlockStateBase net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator | grep -Ei 'Persistence|Clock|Fall|FallDamage|SoundSet|Biome\(|TooltipDisplay\(|registerSimple|freeze|bootstrap|contact|registry|handleCommand' | grep -v 'static final'
+          javap -p -c -classpath libs/iCommon-Fabric-26.2.jar me.isaiah.common.GameVersion | grep -A10 'getProtocolVersion'
+          python3 tools/ci/port_versions.py
