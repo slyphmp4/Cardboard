@@ -249,4 +249,10 @@ public class PaperServerInternalAPIBridge implements InternalAPIBridge {
         }
         return offers;
     }
+
+    @Override
+    public Predicate<CommandSourceStack> hasPermission(String permission) {
+        java.util.Objects.requireNonNull(permission, "permission");
+        return source -> source.getSender().hasPermission(permission);
+    }
 }

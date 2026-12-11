@@ -1,7 +1,8 @@
 package org.cardboardpowered.mixin.resources;
 
+import net.minecraft.core.HolderGetter;
+
 import java.util.concurrent.Executor;
-import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceManagerRegistryLoadTask;
 import org.cardboardpowered.bridge.resources.ResourceManagerRegistryLoadTaskBridge;
 import org.spongepowered.asm.mixin.Mixin;
@@ -14,15 +15,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public class ResourceManagerRegistryLoadTaskMixin implements ResourceManagerRegistryLoadTaskBridge {
 
     @Unique
-    private RegistryOps.RegistryInfoLookup cardboard$registryLookup;
+    private HolderGetter.Provider cardboard$registryLookup;
 
     @Inject(method = "load", at = @At("HEAD"))
-    private void cardboard$saveRegistryLookup(RegistryOps.RegistryInfoLookup context, Executor executor, CallbackInfoReturnable<?> ci) {
+    private void cardboard$saveRegistryLookup(HolderGetter.Provider context, Executor executor, CallbackInfoReturnable<?> ci) {
         this.cardboard$registryLookup = context;
     }
 
     @Override
-    public RegistryOps.RegistryInfoLookup cardboard$registryLookup() {
+    public HolderGetter.Provider cardboard$registryLookup() {
         return this.cardboard$registryLookup;
     }
 }

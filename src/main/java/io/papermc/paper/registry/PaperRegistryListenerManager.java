@@ -12,7 +12,6 @@ import io.papermc.paper.registry.entry.RegistryEntryInfo;
 import io.papermc.paper.registry.entry.RegistryEntryMeta;
 import io.papermc.paper.registry.event.RegistryEntryAddEvent;
 import io.papermc.paper.registry.event.RegistryEventMap;
-import io.papermc.paper.registry.event.RegistryEventProvider;
 import io.papermc.paper.registry.event.RegistryComposeEvent;
 import io.papermc.paper.registry.event.type.CardboardRegistryEntryAddEventType;
 import io.papermc.paper.registry.event.type.RegistryEntryAddEventType;
@@ -159,20 +158,20 @@ public class PaperRegistryListenerManager {
         org.cardboardpowered.CardboardMod.LOGGER.info("Cardboard registry " + entry.apiKey() + " registered " + added + " entries during compose");
     }
 
-    public <T, B extends RegistryBuilder<T>> RegistryEntryAddEventType<T, B> getRegistryValueAddEventType(RegistryEventProvider<T, B> type) {
-        final RegistryEntry<?, ?> entry = PaperRegistries.getEntry(type.registryKey());
+    public <T, B extends RegistryBuilder<T>> RegistryEntryAddEventType<T, B> getRegistryValueAddEventType(RegistryKey<T> keyValue) {
+        final RegistryEntry<?, ?> entry = PaperRegistries.getEntry(keyValue);
         if (entry == null || !entry.meta().modificationApiSupport().canModify()) {
-            throw new IllegalArgumentException(type.registryKey() + " does not support RegistryEntryAddEvent");
+            throw new IllegalArgumentException(keyValue + " does not support RegistryEntryAddEvent");
         }
-        return this.valueAddEventTypes.getOrCreate(type.registryKey(), CardboardRegistryEntryAddEventType::new);
+        return this.valueAddEventTypes.getOrCreate(keyValue, CardboardRegistryEntryAddEventType::new);
     }
 
-    public <T, B extends RegistryBuilder<T>> LifecycleEventType.Prioritizable<BootstrapContext, RegistryComposeEvent<T, B>> getRegistryComposeEventType(final RegistryEventProvider<T, B> type) {
-        final RegistryEntry<?, ?> entry = PaperRegistries.getEntry(type.registryKey());
+    public <T, B extends RegistryBuilder<T>> LifecycleEventType.Prioritizable<BootstrapContext, RegistryComposeEvent<T, B>> getRegistryComposeEventType(final RegistryKey<T> keyValue) {
+        final RegistryEntry<?, ?> entry = PaperRegistries.getEntry(keyValue);
         if (entry == null || !entry.meta().modificationApiSupport().canAdd()) {
-            throw new IllegalArgumentException(type.registryKey() + " does not support RegistryComposeEvent");
+            throw new IllegalArgumentException(keyValue + " does not support RegistryComposeEvent");
         }
-        return this.composeEventTypes.getOrCreate(type.registryKey(), (key, name) -> new CardboardPrioritizableEventType<>(key + " / " + name));
+        return this.composeEventTypes.getOrCreate(keyValue, (key, name) -> new CardboardPrioritizableEventType<>(key + " / " + name));
     }
 
     @FunctionalInterface

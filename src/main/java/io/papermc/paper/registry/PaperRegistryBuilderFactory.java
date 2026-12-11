@@ -51,7 +51,7 @@ public class PaperRegistryBuilderFactory<M, A extends Keyed, B extends PaperRegi
     @Override
     public B copyFrom(final TypedKey<A> key) {
         this.validate();
-        final Optional<M> existing = this.existingValueGetter.apply(PaperAdventure.asVanilla(this.registryKey, key));
+        final Optional<M> existing = this.existingValueGetter.apply(PaperAdventure.asVanilla(this.registryKey, key.key()));
         if (existing.isEmpty()) {
             throw new IllegalArgumentException("Key " + key + " doesn't exist");
         }

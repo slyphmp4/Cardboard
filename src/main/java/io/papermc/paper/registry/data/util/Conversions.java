@@ -1,5 +1,21 @@
 package io.papermc.paper.registry.data.util;
 
+import net.minecraft.core.HolderGetter;
+
+import io.papermc.paper.registry.RegistryBuilder;
+import io.papermc.paper.registry.RegistryBuilderFactory;
+import io.papermc.paper.registry.RegistryElement;
+import io.papermc.paper.registry.TypedKey;
+import io.papermc.paper.registry.event.RegistryFactory;
+import io.papermc.paper.registry.holder.PaperRegistryHolders;
+import io.papermc.paper.registry.holder.RegistryHolder;
+import io.papermc.paper.registry.set.NamedRegistryKeySetImpl;
+import io.papermc.paper.registry.set.RegistryHolderSetBuilder;
+import io.papermc.paper.registry.set.RegistryHolderSetBuilderImpl;
+import io.papermc.paper.registry.tag.Tag;
+import io.papermc.paper.registry.tag.TagKey;
+import java.util.function.Function;
+import net.minecraft.core.HolderSet;
 import com.google.common.base.Preconditions;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.JavaOps;
@@ -28,7 +44,7 @@ import org.cardboardpowered.bridge.core.RegistryLookupBridge;
 import org.jetbrains.annotations.Contract;
 import org.jspecify.annotations.Nullable;
 
-public class Conversions {
+public class Conversions implements RegistryFactory {
 
     public static Conversions global() {
         final var server = CraftServer.server;
@@ -36,14 +52,14 @@ public class Conversions {
         // An integrated world and a native data reload both replace server registries.
         // Do not retain the first world's access through a static conversion context.
         final RegistryAccess access = server.registryAccess();
-        return new Conversions(new BuilderRegistryInfoLookup(new RegistryOps.HolderLookupAdapter(access), access));
+        return new Conversions(new BuilderRegistryInfoLookup(access, access));
     }
 
-    private final RegistryOps.RegistryInfoLookup lookup;
+    private final HolderGetter.Provider lookup;
     private final WrapperAwareSerializer serializer;
     private final RegistryOps<Object> javaOps;
 
-    public Conversions(final RegistryOps.RegistryInfoLookup lookup) {
+    public Conversions(final HolderGetter.Provider lookup) {
         this.lookup = lookup;
         this.serializer = new WrapperAwareSerializer(() -> RegistryOps.create(JavaOps.INSTANCE, lookup));
         this.javaOps = RegistryOps.create(JavaOps.INSTANCE, lookup);
@@ -57,7 +73,7 @@ public class Conversions {
                 .getFirst();
     }
 
-    public RegistryOps.RegistryInfoLookup lookup() {
+    public HolderGetter.Provider lookup() {
         return this.lookup;
     }
 
@@ -102,7 +118,7 @@ public class Conversions {
         return meta.registryTypeMapper().createBukkit(Holder.direct(builderFactory.requireBuilder().build()));
     }
 
-    public <M, A extends Keyed, B extends PaperRegistryBuilder<M, A>> Holder<M> createHolderFromBuilder(final RegistryKey<A> registryKey, final Consumer<? super PaperRegistryBuilderFactory<M, A, B>> value) {
+    public <M, A extends Keyed, B extends PaperRegistryBuilder<M, A>> Holder.Direct<M> createHolderFromBuilder(final RegistryKey<A> registryKey, final Consumer<? super PaperRegistryBuilderFactory<M, A, B>> value) {
         final RegistryEntryMeta.Buildable<M, A, B> meta = getDirectHolderBuildableMeta(registryKey);
         final PaperRegistryBuilderFactory<M, A, B> builderFactory = this.createRegistryBuilderFactory(registryKey, meta);
         value.accept(builderFactory);
@@ -118,4 +134,38 @@ public class Conversions {
         return new PaperRegistryBuilderFactory<>(resourceRegistryKey, this, buildableMeta.builderFiller(), ((RegistryLookupBridge)lookupForBuilders)::getValueForCopying);
     }
 
+    public <M, A extends Keyed & RegistryElement.Buildable<A, E, ?>, E> Function<M, E> getEntryCreator(RegistryKey<A> key) {
+        RegistryEntryMeta.Buildable<M, A, ?> meta = PaperRegistries.getBuildableMeta(key);
+        // Cardboard's typed builders also implement the read-only entry interface.
+        // Construct a fresh snapshot so a plugin cannot mutate the native value.
+        return value -> (E) meta.builderFiller().fill(this, value);
+    }
+
+    public <M> Holder.Reference<M> getReferenceHolder(TypedKey<?> key) {
+        return this.getReferenceHolder(PaperRegistries.<M, Object>toNms((TypedKey<Object>) key));
+    }
+
+    @Override
+    public <V extends Keyed> Tag<V> getOrCreateTag(final TagKey<V> tagKey) {
+        final HolderGetter<Object> holderGetter = this.lookup().lookup(PaperRegistries.registryToNms(tagKey.registryKey())).orElseThrow();
+        final HolderSet.Named<?> tagSet = holderGetter.getOrThrow(PaperRegistries.toNms(tagKey));
+        return new NamedRegistryKeySetImpl<>(tagKey, tagSet);
+    }
+
+    @Override
+    public <V extends Keyed & RegistryElement.Buildable<V, E, B>, E, B extends RegistryBuilder<V>> RegistryHolder.Reference<V, E> getOrCreateReferenceHolder(final TypedKey<V> key) {
+        final Holder.Reference<Object> reference = this.getReferenceHolder(key);
+        return PaperRegistryHolders.createReference(reference, this.getEntryCreator(key.registryKey()));
+    }
+
+    @Override
+    public <V extends Keyed & RegistryElement.Inlineable<V, E, B>, E, B extends RegistryBuilder<V>> RegistryHolder.Inlined<V, E> createInlinedHolder(final RegistryKey<V> registryKey, final Consumer<RegistryBuilderFactory<V, ? extends B>> value) {
+        final Holder.Direct<Object> directHolder = this.createHolderFromBuilder(registryKey, value);
+        return PaperRegistryHolders.createInlined(registryKey, directHolder, this.getEntryCreator(registryKey));
+    }
+
+    @Override
+    public <V extends Keyed & RegistryElement.Inlineable<V, E, B>, E, B extends RegistryBuilder<V>> RegistryHolderSetBuilder<V, E, B> createSetBuilder(final RegistryKey<V> registryKey) {
+        return new RegistryHolderSetBuilderImpl<>(registryKey, this);
+    }
 }

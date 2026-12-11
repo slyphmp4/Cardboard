@@ -1,11 +1,12 @@
 package org.cardboardpowered.mixin.resources;
 
+import net.minecraft.core.HolderGetter;
+
 import java.util.List;
 import java.util.stream.Stream;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.RegistryDataLoader;
 import net.minecraft.resources.RegistryLoadTask;
-import net.minecraft.resources.RegistryOps;
 import org.cardboardpowered.registry.BuilderRegistryInfoLookup;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -19,7 +20,7 @@ public class RegistryDataLoaderMixin {
     private static void cardboard$attachBuilderLookup(
             List<HolderLookup.RegistryLookup<?>> registries,
             List<RegistryLoadTask<?>> tasks,
-            CallbackInfoReturnable<RegistryOps.RegistryInfoLookup> cir) {
+            CallbackInfoReturnable<HolderGetter.Provider> cir) {
         // Keep vanilla's concurrent registration getters for cross-registry decoding.
         // Paper builders also need access to values already loaded into each registry.
         HolderLookup.Provider builders = HolderLookup.Provider.create(Stream.concat(

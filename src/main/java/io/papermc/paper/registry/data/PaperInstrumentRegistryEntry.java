@@ -49,7 +49,7 @@ public class PaperInstrumentRegistryEntry implements InstrumentRegistryEntry {
     @Override
     public RegistryHolder<Sound, SoundEventRegistryEntry> soundEvent() {
         final Holder<SoundEvent> current = asConfigured(this.soundEvent, "soundEvent");
-        return PaperRegistryHolders.create(current, e -> new PaperSoundEventRegistryEntry(this.conversions, e));
+        return PaperRegistryHolders.create(io.papermc.paper.registry.RegistryKey.SOUND_EVENT, current, e -> new PaperSoundEventRegistryEntry(this.conversions, e));
     }
 
     @Override

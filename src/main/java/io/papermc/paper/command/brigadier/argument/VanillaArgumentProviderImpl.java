@@ -67,7 +67,6 @@ import net.minecraft.commands.arguments.MessageArgument;
 import net.minecraft.commands.arguments.ObjectiveCriteriaArgument;
 import net.minecraft.commands.arguments.RangeArgument;
 import net.minecraft.commands.arguments.ResourceArgument;
-import net.minecraft.commands.arguments.ResourceKeyArgument;
 import net.minecraft.commands.arguments.ScoreboardSlotArgument;
 import net.minecraft.commands.arguments.StyleArgument;
 import net.minecraft.commands.arguments.TeamColorArgument;
@@ -181,7 +180,7 @@ public class VanillaArgumentProviderImpl implements VanillaArgumentProvider {
 
     @Override
     public ArgumentType<BlockInWorldPredicate> blockInWorldPredicate() {
-        return this.wrap(BlockPredicateArgument.blockPredicate(buildContext()),
+        return this.wrap(BlockPredicateArgument.blockPredicate(),
             result -> (block, loadChunk) -> {
                 final BlockInWorld blockInWorld = new BlockInWorld(
                     ((CraftWorld) block.getWorld()).getHandle(),
@@ -254,7 +253,7 @@ public class VanillaArgumentProviderImpl implements VanillaArgumentProvider {
 
     @Override
     public ArgumentType<BlockState> blockState() {
-        return this.wrap(BlockStateArgument.block(buildContext()), (result) -> {
+        return this.wrap(BlockStateArgument.block(), (result) -> {
             final BlockState snapshot = CraftBlockStates.getBlockState(CraftRegistry.getMinecraftRegistry(), BlockPos.ZERO, result.getState(), null);
             var tag = ((BlockInputAccessor) result).cardboard$getTag();
             if (tag != null && snapshot instanceof final CraftBlockEntityState<?> blockEntitySnapshot) {
@@ -266,14 +265,14 @@ public class VanillaArgumentProviderImpl implements VanillaArgumentProvider {
 
     @Override
     public ArgumentType<ItemStack> itemStack() {
-        return this.wrap(ItemArgument.item(buildContext()), (result) -> {
+        return this.wrap(ItemArgument.item(), (result) -> {
             return CraftItemStack.asBukkitCopy(result.createItemStack(1));
         });
     }
 
     @Override
     public ArgumentType<ItemStackPredicate> itemStackPredicate() {
-        return this.wrap(ItemPredicateArgument.itemPredicate(buildContext()), type -> itemStack -> type.test(CraftItemStack.asNMSCopy(itemStack)));
+        return this.wrap(ItemPredicateArgument.itemPredicate(), type -> itemStack -> type.test(CraftItemStack.asNMSCopy(itemStack)));
     }
 
     @Override
@@ -289,12 +288,12 @@ public class VanillaArgumentProviderImpl implements VanillaArgumentProvider {
 
     @Override
     public ArgumentType<Component> component() {
-        return this.wrap(ComponentArgument.textComponent(buildContext()), PaperAdventure::asAdventure);
+        return this.wrap(ComponentArgument.textComponent(), PaperAdventure::asAdventure);
     }
 
     @Override
     public ArgumentType<Style> style() {
-        return this.wrap(StyleArgument.style(buildContext()), PaperAdventure::asAdventure);
+        return this.wrap(StyleArgument.style(), PaperAdventure::asAdventure);
     }
 
     @Override
@@ -344,7 +343,7 @@ public class VanillaArgumentProviderImpl implements VanillaArgumentProvider {
     public ArgumentType<World> world() {
         return this.wrap(DimensionArgument.dimension(), dimensionLocation -> {
             // based on DimensionArgument#getDimension
-            final ResourceKey<Level> resourceKey = ResourceKey.create(Registries.DIMENSION, dimensionLocation);
+            final ResourceKey<Level> resourceKey = ResourceKey.create(Registries.DIMENSION, dimensionLocation.identifier());
             final @org.jspecify.annotations.Nullable ServerLevel serverLevel = CraftServer.server.getLevel(resourceKey);
             if (serverLevel == null) {
                 throw DimensionArgumentAccessor.cardboard$invalidValue().create(dimensionLocation);
@@ -397,8 +396,8 @@ public class VanillaArgumentProviderImpl implements VanillaArgumentProvider {
     @Override
     public <T> ArgumentType<TypedKey<T>> resourceKey(final RegistryKey<T> registryKey) {
         return this.wrap(
-            ResourceKeyArgument.key(PaperRegistries.registryToNms(registryKey)),
-            nmsRegistryKey -> TypedKey.create(registryKey, CraftNamespacedKey.fromMinecraft(nmsRegistryKey.identifier()))
+            ResourceArgument.resource(PaperRegistries.registryToNms(registryKey)),
+            nmsRegistryKey -> TypedKey.create(registryKey, CraftNamespacedKey.fromMinecraft(nmsRegistryKey.key().identifier()))
         );
     }
 
@@ -411,7 +410,7 @@ public class VanillaArgumentProviderImpl implements VanillaArgumentProvider {
     private <T, K extends Keyed> ArgumentType<T> resourceRaw(final RegistryKey registryKeyRaw) { // TODO remove Keyed
         final RegistryKey<K> registryKey = registryKeyRaw;
         return (ArgumentType<T>) this.wrap(
-            ResourceArgument.resource(buildContext(), PaperRegistries.registryToNms(registryKey)),
+            ResourceArgument.resource(PaperRegistries.registryToNms(registryKey)),
             resource -> requireNonNull(
                 RegistryAccess.registryAccess()
                     .getRegistry(registryKey)
@@ -420,19 +419,11 @@ public class VanillaArgumentProviderImpl implements VanillaArgumentProvider {
         );
     }
 
-    // Build from the current server registry/features for each factory call. No global world cache.
-    private static net.minecraft.commands.CommandBuildContext buildContext() {
-        if (CraftServer.server == null) throw new IllegalStateException("The server command build context is not available yet");
-        return net.minecraft.commands.CommandBuildContext.simple(
-                CraftRegistry.getMinecraftRegistry(), CraftServer.server.getWorldData().enabledFeatures());
-    }
-
     private <T> ArgumentType<T> wrap(final ArgumentType<T> base) {
         return this.wrap(base, identity -> identity);
     }
 
     private <B, C> ArgumentType<C> wrap(final ArgumentType<B> base, final ResultConverter<B, C> converter) {
-        if (base instanceof net.minecraft.commands.arguments.SignedArgument<?>) return new SignedNativeWrapperArgumentType<>(base, converter);
         return new NativeWrapperArgumentType<>(base, converter);
     }
 
@@ -477,10 +468,4 @@ public class VanillaArgumentProviderImpl implements VanillaArgumentProvider {
         }
     }
 
-    // Direct dispatcher registrations must retain vanilla's signable-argument marker too.
-    private static final class SignedNativeWrapperArgumentType<M, P> extends NativeWrapperArgumentType<M, P>
-            implements net.minecraft.commands.arguments.SignedArgument<P> {
-        private SignedNativeWrapperArgumentType(ArgumentType<M> base, ResultConverter<M, P> converter) { super(base, converter); }
-    }
 }
-

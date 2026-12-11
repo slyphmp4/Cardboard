@@ -1,8 +1,9 @@
 package org.cardboardpowered.bridge.resources;
 
-import net.minecraft.resources.RegistryOps;
+import net.minecraft.core.HolderGetter;
+
 
 public interface ResourceManagerRegistryLoadTaskBridge {
 
-    RegistryOps.RegistryInfoLookup cardboard$registryLookup();
+    HolderGetter.Provider cardboard$registryLookup();
 }
