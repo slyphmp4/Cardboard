@@ -1,0 +1,25 @@
+name: Port dependency inventory
+
+on:
+  push:
+    branches: [ver/26.4]
+    paths: ['tools/ci/port_versions.py', '.github/workflows/port-versions.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  versions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: python3 tools/ci/port_versions.py
+      - name: Inventory nested mod and version pins
+        run: |
+          sha256sum libs/*.jar
+          unzip -p libs/iCommon-Fabric-26.2.jar fabric.mod.json
+          git grep -nE '26\.3|0\.166\.2|1\.17\.21' -- src tools .github '*.gradle' ':!*.md' | cut -c1-220
