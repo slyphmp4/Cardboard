@@ -42,7 +42,7 @@ if __name__ == '__main__':
         'Paper API': lambda: print(versions('https://repo.papermc.io/repository/maven-public/io/papermc/paper/paper-api/maven-metadata.xml', GAME + '.build.')),
         'Paper': paper,
         **{slug: lambda slug=slug: mod(slug) for slug in (
-            'fabric-api', 'lithium', 'ferrite-core', 'c2me-fabric', 'luckperms', 'terralith', 'proxy-protocol-support', 'cc-tweaked')},
+            'fabric-api', 'lithium', 'uXXizFIs', 'c2me-fabric', 'luckperms', 'terralith', 'proxy-protocol-support', 'cc-tweaked')},
     }
     for name, check in checks.items():
         print('Checking', name)

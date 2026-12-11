@@ -1,9 +1,8 @@
-name: Port dependency inventory
+name: Port compile diagnostics
 
 on:
   push:
     branches: [ver/26.4]
-    paths: ['tools/ci/port_versions.py', '.github/workflows/port-versions.yml']
   workflow_dispatch:
 
 permissions:
@@ -12,14 +11,35 @@ permissions:
 jobs:
   versions:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - run: python3 tools/ci/port_versions.py
-      - name: Inventory nested mod and version pins
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: false
+          cache-write-only: false
+      - name: Resolve API checksums and verify class signatures
         run: |
-          sha256sum libs/*.jar
-          unzip -p libs/iCommon-Fabric-26.2.jar fabric.mod.json
-          git grep -nE '26\.3|0\.166\.2|1\.17\.21' -- src tools .github '*.gradle' ':!*.md' | cut -c1-220
+          echo "tasks.withType(JavaCompile).configureEach { options.compilerArgs.addAll(['-Xmaxerrs', '3000']) }" > "$RUNNER_TEMP/limits.gradle"
+          echo "allprojects { apply from: '$RUNNER_TEMP/limits.gradle' }" > "$RUNNER_TEMP/port.gradle"
+          ./gradlew compileJava --max-workers=3 --no-daemon -I "$RUNNER_TEMP/port.gradle" --console=plain
+      - name: Inspect changed API contracts
+        if: always()
+        run: |
+          cache="${GRADLE_USER_HOME:-$HOME/.gradle}/caches"
+          find "$cache/fabric-loom/26.4" -name '*.jar'
+          paper="$cache/modules-2/files-2.1/io.papermc.paper/paper-api/26.4.build.64-alpha"
+          find "$paper" -name '*.jar' -exec sha256sum {} \;
+          find "$paper" -name '*.pom' -exec grep -A2 'adventure-bom' {} \;
+          git grep -nE 'getProtocolVersion\(|startClientVerification|cardboard\$canPlayerLogin|\.initUUID\(|\.fireEvents\(|ClientCommandArgumentSerialization|DISPENSER_REGISTRY' -- src
+          mc=$(find "$cache/fabric-loom/26.4" -iname 'minecraft-merged*.jar' -print -quit)
+          if [[ -z "$mc" ]]; then mc=$(find "$cache/fabric-loom/26.4" -iname 'minecraft-client*.jar' -print -quit); fi
+          jar tf "$mc" | grep -Ei 'dispense.*class|Frostbite|IceBall|Serializable.*Argument|ClientCommand|HostName|BlockSoundSet|PermissionProviderCheck'
+          javap -p -classpath "$mc" net.minecraft.network.protocol.handshake.ClientIntentionPacket net.minecraft.network.protocol.game.ClientboundCommandsPacket net.minecraft.commands.Commands net.minecraft.server.permissions.PermissionProviderCheck
+          javap -p -c -classpath "$mc" net.minecraft.server.network.ServerLoginPacketListenerImpl net.minecraft.server.network.ServerHandshakePacketListenerImpl

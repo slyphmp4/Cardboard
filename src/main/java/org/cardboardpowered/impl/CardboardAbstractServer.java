@@ -14,7 +14,7 @@ import net.minecraft.server.MinecraftServer;
 
 public abstract class CardboardAbstractServer implements org.bukkit.Server {
 
-	public static final String API_VERSION = "26.3";
+	public static final String API_VERSION = "26.4";
 
 	public final String serverName = "Cardboard";
 	
