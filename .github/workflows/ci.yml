@@ -282,17 +282,20 @@ jobs:
       - name: Build and test Cardboard
         run: ./gradlew clean build --no-daemon --max-workers=3 -PportDiagnostics
 
-      - name: Audit game and plugin API migration on failure
+      - name: Verify access widener and required Minecraft mixin descriptors
+        if: always()
+        run: |
+          mc="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/fabric-loom/26.4/minecraft-merged.jar"
+          java tools/ci/CheckAccessWidener.java "$mc"
+          java tools/ci/CheckMixinTargets.java "$mc"
+
+      - name: Inspect modified targets on failure
         if: failure()
         run: |
           mc="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/fabric-loom/26.4/minecraft-merged.jar"
-          java tools/ci/CheckAccessWidener.java "$mc" || echo 'Access widener needs review'
-          javap -p -classpath "$mc" net.minecraft.commands.{ParseContext\$Simple,ServerPlayerSuggestionContext,CommandBox,CommandSourceStack} net.minecraft.commands.suggestions.{ServerOnlyCustomSuggestion,CustomSuggestion} net.minecraft.commands.arguments.BooleanArgument net.minecraft.world.item.ItemInstance net.minecraft.world.level.block.entity.JukeboxBlockEntity
-          javap -p -c -classpath "$mc" net.minecraft.commands.CommandBox net.minecraft.commands.ParseBox\$ParseNodeConverter net.minecraft.commands.SuggestionBox\$1 net.minecraft.commands.arguments.SerializableArgument\$ContextfulBrigadierWrapper net.minecraft.server.permissions.PermissionProviderCheck
-          javap -p -c -classpath "$mc" net.minecraft.server.network.ServerGamePacketListenerImpl net.minecraft.server.level.ServerPlayer | grep -E '^  (private|public|protected)|stillValid|closeContainer|closeUnloaded|.createCommandSourceStack|CommandBox|parseCommand|.getCommands:|.parse:|SignableCommand'
-          git grep -nE 'getBukkitEntity\(|\.getWorld\(' -- 'src/main/java/org/cardboardpowered/mixin/server/level/ServerPlayerMixin.java' | head -40 || true
-          git grep -nE 'CommandBox|NativeCommandTree|CommandSourceStack.class|CommandDispatcher\b|\.getCommands\(|\.getBukkitEntity\(\).*FishHook|CANT_USE|checkReachable' -- src | cut -c1-200
-
+          javap -p -classpath "$mc" net.minecraft.core.Holder\$Direct net.minecraft.world.item.ItemStackTemplate net.minecraft.commands.CommandBox net.minecraft.core.registries.BuiltinRegistryBuilder
+          javap -p -classpath "$mc" net.minecraft.world.level.block.entity.JukeboxBlockEntity net.minecraft.server.network.ServerLoginPacketListenerImpl net.minecraft.server.network.ServerConfigurationPacketListenerImpl net.minecraft.server.network.ServerHandshakePacketListenerImpl
+          git grep -nE 'getDispatcher|ScopedValue|CommandBox|command(s/|Source)|LoginPacketListener|Jukebox|Frostbite|IceBall|CommandDispatcher\b' -- src/test | cut -c1-180 || true
 
       - name: Upload Cardboard JAR
         if: success()

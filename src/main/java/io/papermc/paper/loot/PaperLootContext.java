@@ -106,7 +106,11 @@ public final class PaperLootContext {
             register(LootContextParams.BLOCK_STATE, direct(CraftBlockData::fromData, CraftBlockData::getState));
             register(LootContextParams.BLOCK_ENTITY, direct(block -> (org.bukkit.block.TileState) CraftBlockStates.getBlockState(
                 ((LevelBridge) java.util.Objects.requireNonNull(block.getLevel())).cardboard$getWorld(), block.getBlockPos(), block.getBlockState(), block), state -> ((CraftBlockEntityState<?>) state).getSnapshot()));
-            register(LootContextParams.TOOL, direct(item -> CraftItemStack.asBukkitCopy(item.create()), CraftItemStack::asNMSCopy));
+            register(LootContextParams.TOOL, Converter.<net.minecraft.world.item.ItemInstance, org.bukkit.inventory.ItemStack>direct(item -> {
+                if (item instanceof net.minecraft.world.item.ItemStack stack) return CraftItemStack.asBukkitCopy(stack);
+                if (item instanceof net.minecraft.world.item.ItemStackTemplate template) return CraftItemStack.asBukkitCopy(template);
+                throw new IllegalArgumentException("Unknown item instance " + item.getClass());
+            }, CraftItemStack::asNMSCopy));
             register(LootContextParams.EXPLOSION_RADIUS, identity());
             register(LootContextParams.ENCHANTMENT_LEVEL, identity());
             register(LootContextParams.ENCHANTMENT_ACTIVE, identity());

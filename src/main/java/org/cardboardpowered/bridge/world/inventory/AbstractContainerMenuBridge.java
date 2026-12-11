@@ -27,9 +27,13 @@ import org.bukkit.craftbukkit.entity.CraftHumanEntity;
 import org.bukkit.inventory.InventoryView;
 
 public interface AbstractContainerMenuBridge {
-    void cardboard$setValidator(java.util.function.Predicate<? super org.bukkit.entity.HumanEntity> validator);
+    default void cardboard$setValidator(java.util.function.Predicate<? super org.bukkit.entity.HumanEntity> validator) {
+        throw new IllegalStateException("AbstractContainerMenu mixin missing");
+    }
 
-    boolean cardboard$canView(net.minecraft.world.entity.player.Player player);
+    default boolean cardboard$canView(net.minecraft.world.entity.player.Player player) {
+        throw new IllegalStateException("AbstractContainerMenu mixin missing");
+    }
 
 
     default InventoryView getBukkitView() {

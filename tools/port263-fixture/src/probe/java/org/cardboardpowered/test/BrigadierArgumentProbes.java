@@ -38,7 +38,28 @@ import org.bukkit.scoreboard.DisplaySlot;
 
 /** Shared public contracts, also run unmodified on the pinned official Paper control. */
 public final class BrigadierArgumentProbes {
-    public static void verify(World world, BiConsumer<String, WorldRayTraceProbes.Checked> check) {
+    // The public dispatcher API does not bind Minecraft's 26.4 parse context on its own.
+    // Reproduce CommandBox.parseWithContext on both the reference server and Cardboard.
+    private static <T> T inContext(World world, java.util.concurrent.Callable<T> action) throws Exception {
+        Class<?> context = Class.forName("net.minecraft.commands.ParseContext");
+        Object parsed = context.getMethod("of", Class.forName("net.minecraft.commands.CommandSourceStack"))
+                .invoke(null, source(world));
+        var bind = Class.forName("net.minecraft.commands.CommandBox").getDeclaredMethod("runWithParseContext", Runnable.class, context);
+        bind.setAccessible(true);
+        var task = new java.util.concurrent.FutureTask<>(action);
+        try {
+            bind.invoke(null, task, parsed);
+            return task.get();
+        } catch (java.util.concurrent.ExecutionException ex) {
+            if (ex.getCause() instanceof Exception cause) throw cause;
+            if (ex.getCause() instanceof Error error) throw error;
+            throw ex;
+        }
+    }
+
+    public static void verify(World world, BiConsumer<String, WorldRayTraceProbes.Checked> report) {
+        BiConsumer<String, WorldRayTraceProbes.Checked> check = (name, action) ->
+                report.accept(name, () -> inContext(world, () -> { action.run(); return null; }));
         check.accept("brigadier-all-argument-factories", () -> {
             var failures = new ArrayList<String>();
             int count = 0;
@@ -202,9 +223,9 @@ public final class BrigadierArgumentProbes {
             BiConsumer<String, WorldRayTraceProbes.Checked> check, Runnable done) {
         final String name = "brigadier-custom-conversion-and-message-resolution";
         final java.util.concurrent.CompletableFuture<net.kyori.adventure.chat.SignedMessage> future;
-        try { future = createMessageProbe(world); }
+        try { future = inContext(world, () -> createMessageProbe(world)); }
         catch (Throwable failure) {
-            check.accept(name, () -> { throw new AssertionError("Message probe setup failed", failure); });
+            check.accept(name, () -> { throw new AssertionError("Message probe setup failed: " + failure, failure); });
             done.run(); return;
         }
         class AwaitMessage implements Runnable {

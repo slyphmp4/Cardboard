@@ -23,7 +23,11 @@ public abstract class SuggestionNodeConverterMixin {
         at = @At("HEAD"), argsOnly = true)
     private SuggestionProvider<CommandSourceStack> cardboard$serverSuggestions(SuggestionProvider<CommandSourceStack> provider) {
         if (provider instanceof CustomSuggestion.BrigadierWrapper<?>) return provider;
-        return SuggestionProviders.serverOnly((server, context, builder) ->
-            provider.getSuggestions(context.copyFor(server), builder));
+        return SuggestionProviders.serverOnly((server, context, builder) -> {
+            if (!(context.getSource().entity() instanceof net.minecraft.server.level.ServerPlayer player)) return builder.buildFuture();
+            @SuppressWarnings("unchecked")
+            var legacy = (com.mojang.brigadier.context.CommandContext<CommandSourceStack>) (Object) context;
+            return provider.getSuggestions(legacy.copyFor(player.createCommandSourceStack()), builder);
+        });
     }
 }

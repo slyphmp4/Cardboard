@@ -44,8 +44,9 @@ public abstract class PermissionProviderCheckMixin
     @Overwrite
     public boolean test(PermissionSetSupplier supplier) {
 
+        CommandSourceStack commandSourceStack = org.cardboardpowered.bridge.commands.CommandContextBridge.source(supplier);
         if (this.cardboard$vanillaNode != null
-                && supplier instanceof CommandSourceStack commandSourceStack
+                && commandSourceStack != null
                 && this.test instanceof PermissionCheck.Require requiredPermission) {
 
             String bukkitPermission =
