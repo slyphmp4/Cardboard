@@ -3172,7 +3172,7 @@ return (T) ((EntityBridge) entity).getBukkitEntity();
 		}
 		int clampedY = Math.clamp(y, this.getMinHeight(), this.getMaxHeight() - 1);
 		var section = chunk.getSection(chunk.getSectionIndex(clampedY));
-		((LevelChunkSectionBridge) section).cardboard$setBiome((x >> 2) & 3, (clampedY >> 2) & 3, (z >> 2) & 3, biome);
+		((LevelChunkSectionBridge) section).cardboard$setBiome(x & 15, clampedY & 15, z & 15, biome);
 		chunk.markUnsaved();
 	}
 

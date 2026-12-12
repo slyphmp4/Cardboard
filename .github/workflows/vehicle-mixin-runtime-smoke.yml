@@ -84,6 +84,11 @@ jobs:
           # A cold Gradle run can spend three minutes resolving and building
           # Minecraft before the server even starts generating its world.
           for _ in $(seq 1 480); do
+            if grep -qE 'Mixin apply for mod .* failed|MixinTransformerError|Failed to start the minecraft server' "$log"; then
+              echo '::error::Fatal server bootstrap error'
+              tail -n 400 "$log"
+              exit 1
+            fi
             if grep -qE 'Done \([0-9.]+s\)!|Done \(' "$log"; then
               ready=1
               break

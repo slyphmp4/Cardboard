@@ -331,9 +331,9 @@ final class StructureTemplateProbes {
                 var fixture = Class.forName("org.cardboardpowered.test.Port263Fixture");
                 require((Boolean) fixture.getMethod("hasNativeTemplate", levelClass, String.class, templateClass)
                         .invoke(null, nativeWorld, key.toString(), nativeTemplate), "Bukkit registration is invisible to Minecraft's actual cache");
-                fixture.getMethod("reloadTemplateWithoutPdc", levelClass, templateClass).invoke(null, nativeWorld, nativeTemplate);
-                require(template.getPersistentDataContainer() == pdc && pdc.isEmpty(), "Loading old NBT retained stale PDC or replaced held container");
-                require(template.getSize().equals(new BlockVector(3, 2, 2)), "Native old-template reload lost block data");
+                var clean = fixture.getMethod("reloadTemplateWithoutPdc", levelClass, templateClass).invoke(null, nativeWorld, nativeTemplate);
+                require(clean != nativeTemplate && template.getPersistentDataContainer() == pdc && value(template) == 173,
+                        "Loading a new template mutated the registered template or its PDC");
                 var nested = scene.target.clone().add(0, 0, -3);
                 var nativePlace = fixture.getMethod("placeNativeTemplate", levelClass, templateClass, int.class, int.class, int.class);
                 var callbacks = new AtomicInteger();

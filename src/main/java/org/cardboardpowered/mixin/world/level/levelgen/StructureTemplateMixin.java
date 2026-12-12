@@ -50,10 +50,11 @@ public abstract class StructureTemplateMixin implements StructureTemplateBridge 
         else cir.getReturnValue().remove("BukkitValues");
     }
 
-    @Inject(method = "load", at = @At("TAIL"))
-    private void cardboard$loadPdc(HolderGetter<Block> blocks, CompoundTag tag, CallbackInfo ci) {
-        this.cardboard$pdc.clear();
-        tag.getCompound("BukkitValues").ifPresent(values -> this.cardboard$pdc.putAll(values.copy()));
+    @Inject(method = "load", at = @At("RETURN"))
+    private static void cardboard$loadPdc(HolderGetter<Block> blocks, CompoundTag tag, CallbackInfoReturnable<StructureTemplate> cir) {
+        var pdc = ((StructureTemplateBridge) (Object) cir.getReturnValue()).cardboard$getPersistentDataContainer();
+        pdc.clear();
+        tag.getCompound("BukkitValues").ifPresent(values -> pdc.putAll(values.copy()));
     }
 
     @WrapMethod(method = "placeInWorld")

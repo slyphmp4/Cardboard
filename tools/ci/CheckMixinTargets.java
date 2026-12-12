@@ -79,6 +79,14 @@ public class CheckMixinTargets {
                 if (type.endsWith("/Inject;")) {
                     String handler = method.methodType().stringValue();
                     int ci = handler.indexOf("Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo");
+                    if (ci >= 0) {
+                        boolean isStatic = java.lang.reflect.Modifier.isStatic(method.flags().flagsMask());
+                        boolean returnsValue = handler.contains("/CallbackInfoReturnable;");
+                        check(methods.stream().anyMatch(m ->
+                                java.lang.reflect.Modifier.isStatic(m.flags().flagsMask()) == isStatic
+                                && !m.methodType().stringValue().endsWith(")V") == returnsValue),
+                                desc + " has incompatible static modifier or callback return type");
+                    }
                     if (ci > 1) {
                         String args = handler.substring(0, ci) + ")";
                         check(methods.stream().anyMatch(m -> m.methodType().stringValue().startsWith(args)),

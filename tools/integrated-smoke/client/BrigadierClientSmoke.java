@@ -55,7 +55,7 @@ final class BrigadierClientSmoke {
                     if (root == state.firstClientNode) return false;
                     require(Integer.parseInt(state.snapshot().get("generation")) > state.initialGeneration, "Native reload did not re-register plugin commands");
                 }
-                state.factories = assertNativeTypes(root);
+                state.factories = assertNativeTypes(root, client.player.connection.getSuggestionsProvider());
                 if (state.phase == 0) state.firstClientNode = root;
                 String input = LABEL + " converted 0011";
                 var dispatcher = client.player.connection.getCommands();
@@ -114,7 +114,7 @@ final class BrigadierClientSmoke {
         } catch (Exception failure) { throw new IllegalStateException("Brigadier client fixture failed", failure); }
     }
 
-    private static int assertNativeTypes(CommandNode<?> root) throws Exception {
+    private static int assertNativeTypes(CommandNode<?> root, net.minecraft.commands.ParseContext context) throws Exception {
         var factories = root.getChild("factories");
         require(factories != null, "Native argument factory command tree is absent");
         int count = 0;
@@ -123,16 +123,17 @@ final class BrigadierClientSmoke {
             String name = method.getName().toLowerCase(java.util.Locale.ROOT) + "_" + method.getParameterCount();
             var group = factories.getChild(name);
             require(group != null && group.getChild("value") instanceof ArgumentCommandNode<?, ?>, "Argument factory is absent from client: " + name);
-            var type = ((ArgumentCommandNode<?, ?>) group.getChild("value")).getType();
+            var type = net.minecraft.commands.arguments.SerializableArgument.unwrapOrThrow(
+                    ((ArgumentCommandNode<?, ?>) group.getChild("value")).getType());
             String expected = nativeClass(method.getName());
             require(type.getClass().getName().equals(expected), "Client type for " + name + " is " + type.getClass().getName() + ", expected " + expected);
-            if (method.getName().equals("time") && method.getParameterCount() == 1) syntax(() -> type.parse(new StringReader("2")));
-            if (method.getName().equals("player")) syntax(() -> type.parse(new StringReader("@e[limit=1]")));
+            if (method.getName().equals("time") && method.getParameterCount() == 1) syntax(() -> type.parse(new StringReader("2"), context));
+            if (method.getName().equals("player")) syntax(() -> type.parse(new StringReader("@e[limit=1]"), context));
             count++;
         }
         require(count >= 37 && factories.getChildren().size() == count, "Client argument factory count differs from API");
-        require(((ArgumentCommandNode<?, ?>) root.getChild("converted").getChild("value")).getType().getClass().getSimpleName().equals("UuidArgument"), "Converted UUID was sent as a string");
-        require(((ArgumentCommandNode<?, ?>) root.getChild("message").getChild("value")).getType().getClass().getSimpleName().equals("MessageArgument"), "Message signing metadata was lost");
+        require(net.minecraft.commands.arguments.SerializableArgument.unwrapOrThrow(((ArgumentCommandNode<?, ?>) root.getChild("converted").getChild("value")).getType()).getClass().getSimpleName().equals("UuidArgument"), "Converted UUID was sent as a string");
+        require(net.minecraft.commands.arguments.SerializableArgument.unwrapOrThrow(((ArgumentCommandNode<?, ?>) root.getChild("message").getChild("value")).getType()).getClass().getSimpleName().equals("MessageArgument"), "Message signing metadata was lost");
         return count;
     }
 
@@ -170,7 +171,7 @@ final class BrigadierClientSmoke {
             case "time" -> "TimeArgument";
             case "templateMirror" -> "TemplateMirrorArgument";
             case "templateRotation" -> "TemplateRotationArgument";
-            case "resourceKey" -> "ResourceKeyArgument";
+            case "resourceKey" -> "ResourceArgument";
             case "resource" -> "ResourceArgument";
             default -> throw new AssertionError("Unknown public argument factory: " + method);
         };
@@ -230,12 +231,13 @@ final class BrigadierClientSmoke {
                     new net.minecraft.commands.CommandSigningContext.SignedArguments(Map.of("value", nativeMessage)), originalSource.getChatMessageChainer());
             // Compare the result after vanilla decoration/filtering, not the pre-resolution input.
             this.nativeOracle = new CompletableFuture<>();
-            var vanillaDispatcher = new com.mojang.brigadier.CommandDispatcher<net.minecraft.commands.CommandSourceStack>();
-            vanillaDispatcher.register(net.minecraft.commands.Commands.literal("nativefixture")
+            var vanillaDispatcher = new net.minecraft.commands.Commands(vanilla -> {
+            vanilla.register(net.minecraft.commands.Commands.literal("nativefixture")
                     .then(net.minecraft.commands.Commands.argument("value", net.minecraft.commands.arguments.MessageArgument.message()).executes(context -> {
                         net.minecraft.commands.arguments.MessageArgument.resolveChatMessage(context, "value", this.nativeOracle::complete);
                         return 1;
                     })));
+            });
             var dispatcher = new com.mojang.brigadier.CommandDispatcher<io.papermc.paper.command.brigadier.CommandSourceStack>();
             var result = new java.util.concurrent.atomic.AtomicReference<CompletableFuture<net.kyori.adventure.chat.SignedMessage>>();
             dispatcher.register(io.papermc.paper.command.brigadier.Commands.literal("signedfixture")
@@ -244,7 +246,7 @@ final class BrigadierClientSmoke {
                         return 1;
                     })));
             try {
-                require(vanillaDispatcher.execute("nativefixture native signed fixture", source) == 1, "Native signed-message control did not execute");
+                vanillaDispatcher.performPrefixedCommand(source, "nativefixture native signed fixture");
                 require(dispatcher.execute("signedfixture native signed fixture", (io.papermc.paper.command.brigadier.CommandSourceStack) (Object) source) == 1,
                         "Synthetic native signing context did not execute");
             } catch (CommandSyntaxException failure) { throw new IllegalStateException(failure); }

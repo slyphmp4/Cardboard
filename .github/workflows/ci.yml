@@ -316,6 +316,26 @@ jobs:
         run: |
           for f in build/test-results/test/TEST-*.xml; do grep -A2 '<failure ' "$f" | head -10 || true; done
 
+      - name: Inspect 26.4 command and structure signatures
+        if: always()
+        run: |
+          mc="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/fabric-loom/26.4/minecraft-merged.jar"
+          javap -p -classpath "$mc" net.minecraft.client.multiplayer.ClientPacketListener net.minecraft.commands.{CommandBox,SuggestionBox,CommandSourceStack} net.minecraft.world.level.levelgen.structure.templatesystem.{StructureTemplate,StructureTemplateManager} | grep -Ei 'ommand|uggestion|StructureTemplate|[Bb]iome' || true
+          git grep -nE 'getCommands\(|getSuggestionsProvider|SharedSuggestionProvider|fabric-permissions-api|me\.lucko|\.getNoiseBiome|\.getOrCreate\(' -- src tools/integrated-smoke | cut -c1-210 | head -100 || true
+          python3 - <<'PY'
+          import json, io, zipfile, urllib.request as u
+          try:
+              url=json.load(u.urlopen('https://api.modrinth.com/v2/version/PAvmRw2e'))['files'][0]['url']
+              z=zipfile.ZipFile(io.BytesIO(u.urlopen(url).read()))
+              for name in z.namelist():
+                  if 'permissions-api' in name and name.endswith('.jar'):
+                      print(name,zipfile.ZipFile(io.BytesIO(z.read(name))).read("fabric.mod.json"))
+          except Exception as e: print(e)
+          for host in ['repo.maven.apache.org/maven2','maven-central.storage-download.googleapis.com/maven2','maven.fabricmc.net']:
+              try: print(u.urlopen('https://'+host+'/me/lucko/fabric-permissions-api/maven-metadata.xml').read()[-550:])
+              except Exception as e: print(e)
+          PY
+
       - name: Hash canonical Cardboard JAR
         id: checksum
         run: |

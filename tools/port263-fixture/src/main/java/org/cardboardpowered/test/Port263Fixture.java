@@ -59,24 +59,32 @@ public final class Port263Fixture implements ModInitializer {
 
     public static boolean hasNativeTemplate(net.minecraft.server.level.ServerLevel level, String key,
             net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate template) {
-        return level.getServer().getStructureTemplateManager().getOrCreate(Identifier.parse(key)) == template;
+        return level.getServer().getStructureTemplateManager().get(Identifier.parse(key)).orElse(null) == template;
     }
 
-    public static void reloadTemplateWithoutPdc(net.minecraft.server.level.ServerLevel level,
+    public static net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate reloadTemplateWithoutPdc(net.minecraft.server.level.ServerLevel level,
             net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate template) {
         var tag = template.save(new net.minecraft.nbt.CompoundTag()).copy();
         if (tag.getCompound("BukkitValues").isEmpty()) throw new AssertionError("Native template save omitted BukkitValues");
         tag.remove("BukkitValues");
-        template.load(level.registryAccess().lookupOrThrow(Registries.BLOCK), tag);
+        var result = net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.load(
+                level.registryAccess().lookupOrThrow(Registries.BLOCK), tag);
+        if (!result.getSize().equals(template.getSize())) throw new AssertionError("Native reload lost block data");
+        if (result.save(new net.minecraft.nbt.CompoundTag()).getCompound("BukkitValues").isPresent()) {
+            throw new AssertionError("Native template without BukkitValues retained stale PDC");
+        }
+        return result;
     }
 
     public static int readMarker(net.minecraft.world.item.ItemStack stack) {
         return stack.getOrDefault(COMPONENT, -1);
     }
 
-    /** Read stored quart biomes directly, independently of Bukkit's wrappers. */
+    /** Read stored block biomes directly, independently of Bukkit's wrappers. */
     public static String storedBiome(net.minecraft.server.level.ServerLevel level, int x, int y, int z) {
-        return level.getChunk(x >> 4, z >> 4).getNoiseBiome(x >> 2, y >> 2, z >> 2)
+        var chunk = level.getChunk(x >> 4, z >> 4);
+        int clamped = Math.clamp(y, level.getMinY(), level.getMaxY());
+        return chunk.getSection(chunk.getSectionIndex(clamped)).getBiome(x & 15, clamped & 15, z & 15)
                 .unwrapKey().orElseThrow().identifier().toString();
     }
 
@@ -93,7 +101,7 @@ public final class Port263Fixture implements ModInitializer {
         var village = level.registryAccess().lookupOrThrow(Registries.STRUCTURE)
                 .get(Identifier.parse("minecraft:village_plains")).orElseThrow().value();
         return level.structureManager().getStructureWithPieceAt(new net.minecraft.core.BlockPos(x, y, z),
-                holder -> holder.value() == village).isValid();
+                holder -> holder.value() == village) != null;
     }
 
     public static AutoCloseable installRaidProbe(net.minecraft.server.level.ServerLevel level, int x, int y, int z, boolean farOnly) throws Exception {

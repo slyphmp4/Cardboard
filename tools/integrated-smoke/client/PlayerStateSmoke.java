@@ -175,13 +175,13 @@ final class PlayerStateSmoke {
             GameMode previous = this.guest.getGameMode();
             try {
                 this.owner.setSleepingIgnored(true);
-                require(status.amountSleeping() == 1 && (Integer) field(status, "activePlayers") == 2, "Native world tracker did not update on the first ignore setter");
+                require(status.amountSleeping() == 0 && (Integer) field(status, "activePlayers") == 2, "Ignored players counted without a real sleeper");
                 this.guest.setSleepingIgnored(true);
-                require(status.amountSleeping() == 2 && status.areEnoughSleeping(100)
+                require(status.amountSleeping() == 0 && !status.areEnoughSleeping(100)
                         && !status.areEnoughDeepSleeping(100, players), "All-ignored live players skipped the real sleeper requirement");
                 this.guest.setGameMode(GameMode.SPECTATOR);
                 this.guest.setSleepingIgnored(true);
-                require(status.amountSleeping() == 1 && (Integer) field(status, "activePlayers") == 1, "Ignored spectator contributed to active/sleeping counts");
+                require(status.amountSleeping() == 0 && (Integer) field(status, "activePlayers") == 1, "Ignored spectator contributed to active/sleeping counts");
             } finally {
                 this.guest.setGameMode(previous);
                 this.owner.setSleepingIgnored(false);

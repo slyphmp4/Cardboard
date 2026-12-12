@@ -319,10 +319,11 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
             world.addPluginChunkTicket(-2, -2, this);
             int x = -28, z = -28;
             var column = new java.util.ArrayList<org.bukkit.block.Biome>();
-            for (int y = world.getMinHeight(); y < world.getMaxHeight(); y += 4) column.add(world.getBiome(x, y, z));
+            for (int y = world.getMinHeight(); y < world.getMaxHeight(); y++) column.add(world.getBiome(x, y, z));
             var location = new org.bukkit.Location(world, x, world.getMinHeight() + 9, z);
-            var neighbors = java.util.List.of(location.clone().add(4, 0, 0), location.clone().add(-4, 0, 0),
-                    location.clone().add(0, 4, 0), location.clone().add(0, -4, 0), location.clone().add(0, 0, 4), location.clone().add(0, 0, -4));
+            var neighbors = java.util.List.of(location.clone().add(1, 0, 0), location.clone().add(-1, 0, 0),
+                    location.clone().add(0, 1, 0), location.clone().add(0, -1, 0), location.clone().add(0, 0, 1),
+                    location.clone().add(0, 0, -1), location.clone().add(3, 2, 3));
             var neighborBiomes = new java.util.ArrayList<String>();
             for (var neighbor : neighbors) neighborBiomes.add(storedBiome(world, neighbor));
             try {
@@ -330,8 +331,7 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
                         ? org.bukkit.block.Biome.FOREST : org.bukkit.block.Biome.DESERT;
                 world.setBiome(location, changed);
                 require(storedBiome(world, location).equals(changed.getKey().toString()), "Location setter did not change stored biome");
-                require(storedBiome(world, location.clone().add(3, 2, 3)).equals(changed.getKey().toString()), "Biome update did not cover its 4x4x4 cell");
-                for (int i = 0; i < neighbors.size(); i++) require(storedBiome(world, neighbors.get(i)).equals(neighborBiomes.get(i)), "Biome update changed adjacent cell " + i);
+                for (int i = 0; i < neighbors.size(); i++) require(storedBiome(world, neighbors.get(i)).equals(neighborBiomes.get(i)), "Biome update changed adjacent block " + i);
                 world.setBiome(x, location.getBlockY(), z, org.bukkit.block.Biome.SWAMP);
                 require(storedBiome(world, location).equals("minecraft:swamp"), "Coordinate biome setter is missing");
                 location.getBlock().setBiome(changed);
@@ -341,12 +341,12 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
                 require(storedBiome(world, new org.bukkit.Location(world, x, world.getMinHeight(), z)).equals(changed.getKey().toString()), "Lower biome height was not clamped");
                 require(storedBiome(world, new org.bukkit.Location(world, x, world.getMaxHeight() - 1, z)).equals(changed.getKey().toString()), "Upper biome height was not clamped");
                 world.setBiome(x, z, changed);
-                for (int y = world.getMinHeight(); y < world.getMaxHeight(); y += 4)
+                for (int y = world.getMinHeight(); y < world.getMaxHeight(); y++)
                     require(storedBiome(world, new org.bukkit.Location(world, x, y, z)).equals(changed.getKey().toString()), "Column setter missed biome at y=" + y);
                 expectIllegal(() -> world.setBiome(location, org.bukkit.block.Biome.CUSTOM));
                 expectIllegal(() -> world.setBiome(x, location.getBlockY(), z, org.bukkit.block.Biome.CUSTOM));
             } finally {
-                for (int y = world.getMinHeight(), i = 0; y < world.getMaxHeight(); y += 4, i++) world.setBiome(x, y, z, column.get(i));
+                for (int y = world.getMinHeight(), i = 0; y < world.getMaxHeight(); y++, i++) world.setBiome(x, y, z, column.get(i));
                 world.removePluginChunkTicket(-2, -2, this);
             }
         });
