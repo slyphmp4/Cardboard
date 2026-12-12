@@ -226,7 +226,6 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
     private final Set<UUID> unlistedEntities = new HashSet<>(); // Paper - Add Listing API for Player
     private static final WeakHashMap<Plugin, WeakReference<Plugin>> pluginWeakReferences = new WeakHashMap<>();
     private int hash = 0;
-    private double health = 20;
     private boolean scaledHealth = false;
     private double healthScale = 20;
     private CraftWorldBorder clientWorldBorder = null;
@@ -2502,7 +2501,6 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
     @Override
     public void setMaxHealth(double amount) {
         super.setMaxHealth(amount);
-        this.health = Math.min(this.health, amount);
         this.getHandle().resetSentInfo();
     }
 
@@ -2565,14 +2563,10 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
         return (float) (this.isHealthScaled() ? this.getHealth() * this.getHealthScale() / this.getMaxHealth() : this.getHealth());
     }
 
-    @Override
-    public double getHealth() {
-        return this.health;
-    }
-
+    // Vanilla keeps the authoritative health in DATA_HEALTH_ID. Inherit
+    // CraftLivingEntity#getHealth so Bukkit also sees damage between ticks.
     public void setRealHealth(double health) {
-        if (Double.isNaN(health)) return; // Paper - Check for NaN
-        this.health = health;
+        if (Double.isFinite(health)) super.setHealth(health);
     }
 
     public void updateScaledHealth() {
@@ -2587,9 +2581,8 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
                 this.sendHealthUpdate();
             }
         }
-        this.getHandle().getEntityData().set(net.minecraft.world.entity.LivingEntity.DATA_HEALTH_ID, (float) this.getScaledHealth());
-
-        //this.getHandle().maxHealthCache = this.getMaxHealth(); // TODO
+        // Health scaling is a client presentation change. Writing the scaled
+        // value into vanilla's synced field changes actual health on Fabric.
     }
 
     @Override

@@ -1293,8 +1293,7 @@ public abstract class CraftEntity implements org.bukkit.entity.Entity {
 
     @Override
     public org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason getEntitySpawnReason() {
-        //return this.getHandle().spawnReason; // TODO
-        return CreatureSpawnEvent.SpawnReason.DEFAULT;
+        return ((EntityBridge) this.getHandle()).cardboard$getSpawnReason();
     }
 
     @Override

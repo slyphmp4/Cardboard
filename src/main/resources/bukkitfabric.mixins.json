@@ -121,6 +121,7 @@
     "world.entity.LivingEntityMixin",
     "world.entity.LivingEntityVoidDamageMixin",
     "world.entity.MobMixin",
+    "world.entity.ConversionTrackerMixin",
     "world.entity.ai.attributes.AttributeMapMixin",
     "world.entity.ai.behavior.AssignProfessionFromJobSiteMixin",
     "world.entity.ai.behavior.BehaviorUtilsMixin",

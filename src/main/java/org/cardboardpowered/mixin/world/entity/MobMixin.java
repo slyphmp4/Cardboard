@@ -1,6 +1,11 @@
 package org.cardboardpowered.mixin.world.entity;
 
+import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.monster.zombie.Zombie;
+import org.bukkit.event.entity.EntityTransformEvent;
+import org.bukkit.event.entity.CreatureSpawnEvent;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.GoalSelector;
@@ -61,6 +66,30 @@ public abstract class MobMixin extends LivingEntity implements MobBridge, Entity
             ((Mob) (Object) this).setTarget(target);
         } finally {
             this.cardboard$pendingTargetReason = previous;
+        }
+    }
+
+    // Veto before ConversionType moves equipment, passengers or a leash off the
+    // old mob. A cancelled conversion must leave the original intact.
+    @Inject(method = "convertTo(Lnet/minecraft/world/entity/EntityType;Lnet/minecraft/world/entity/ConversionParams;Lnet/minecraft/world/entity/EntitySpawnReason;Lnet/minecraft/world/entity/ConversionParams$AfterConversion;)Lnet/minecraft/world/entity/Mob;",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/ConversionParams;type()Lnet/minecraft/world/entity/ConversionType;", ordinal = 0),
+            cancellable = true)
+    private void cardboard$winterTransform(CallbackInfoReturnable<Mob> cir, @Local(index = 5) Mob replacement) {
+        if (!((Object) this instanceof Zombie zombie) || zombie.level().isClientSide()) return;
+        boolean freezing = (zombie.getType() == EntityType.ZOMBIE || zombie.getType() == EntityType.HUSK)
+                && replacement.getType() == EntityType.FROSTBITE;
+        boolean thawing = zombie.getType() == EntityType.FROSTBITE && replacement.getType() == EntityType.ZOMBIE;
+        if (!freezing && !thawing) return;
+        var reason = freezing ? CreatureSpawnEvent.SpawnReason.FROZEN : CreatureSpawnEvent.SpawnReason.DROWNED;
+        replacement.setPos(zombie.getX(), zombie.getY(), zombie.getZ());
+        var bridge = (EntityBridge) replacement;
+        bridge.cardboard$setSpawnReason(reason);
+        var target = (org.bukkit.entity.LivingEntity) bridge.getBukkitEntity();
+        var transform = new EntityTransformEvent(this.getBukkitEntity(), java.util.List.of(target),
+                freezing ? EntityTransformEvent.TransformReason.FROZEN : EntityTransformEvent.TransformReason.DROWNED);
+        if (!transform.callEvent() || zombie.isRemoved() || replacement.isRemoved()
+                || !new CreatureSpawnEvent(target, reason).callEvent() || zombie.isRemoved() || replacement.isRemoved()) {
+            cir.setReturnValue(null);
         }
     }
 

@@ -202,7 +202,9 @@ public class CraftLivingEntity extends CraftEntity implements LivingEntity {
 
     @Override
     public boolean addPotionEffect(PotionEffect effect) {
-        return this.getHandle().addEffect(CraftPotionUtil.fromBukkit(effect));
+        var nativeEffect = CraftPotionUtil.fromBukkit(effect);
+        ((LivingEntityBridge) this.getHandle()).pushEffectCause(org.bukkit.event.entity.EntityPotionEffectEvent.Cause.PLUGIN);
+        return this.getHandle().addEffect(nativeEffect, null);
     }
 
     @Override
@@ -427,7 +429,9 @@ public class CraftLivingEntity extends CraftEntity implements LivingEntity {
 
     @Override
     public void removePotionEffect(PotionEffectType type) {
-        this.getHandle().removeEffect(CraftPotionEffectType.bukkitToMinecraftHolder(type));
+        var nativeType = CraftPotionEffectType.bukkitToMinecraftHolder(type);
+        ((LivingEntityBridge) this.getHandle()).pushEffectCause(org.bukkit.event.entity.EntityPotionEffectEvent.Cause.PLUGIN);
+        this.getHandle().removeEffect(nativeType);
     }
 
     @Override
@@ -619,14 +623,12 @@ public class CraftLivingEntity extends CraftEntity implements LivingEntity {
 
     @Override
     public void clearActiveItem() {
-        // TODO Auto-generated method stub
-        
+        this.getHandle().stopUsingItem();
     }
 
     @Override
     public ItemStack getActiveItem() {
-        // TODO Auto-generated method stub
-        return null;
+        return CraftItemStack.asCraftMirror(this.getHandle().getUseItem());
     }
 
     @Override
@@ -1135,8 +1137,7 @@ public class CraftLivingEntity extends CraftEntity implements LivingEntity {
     
     @Override
     public void completeUsingActiveItem() {
-        // TODO
-    	// this.getHandle().consumeItem();
+        ((LivingEntityBridge) this.getHandle()).cardboard$completeUsingItem();
     }
     
     @Override
@@ -1146,8 +1147,7 @@ public class CraftLivingEntity extends CraftEntity implements LivingEntity {
     
     @Override
     public void setActiveItemRemainingTime(int ticks) {
-    	// TODO
-    	// this.getHandle().itemUseTimeLeft = ticks;
+        ((LivingEntityBridge) this.getHandle()).cardboard$setUseItemRemaining(ticks);
     }
     
     @Override
@@ -1172,12 +1172,11 @@ public class CraftLivingEntity extends CraftEntity implements LivingEntity {
 
 	@Override
 	public void damage(double amount, org.bukkit.damage.@NotNull DamageSource damageSource) {
-		// TODO Auto-generated method stub
-		
-		
-
-		// TODO this.damage(amount, ((CraftDamageSource)damageSource).getHandle());
-	}
+        if (!(damageSource instanceof CraftDamageSource craft)) {
+            throw new IllegalArgumentException("Expected a server damage source");
+        }
+        damage(amount, craft.getHandle());
+    }
 
 	@Override
 	public int getActiveItemUsedTime() {
