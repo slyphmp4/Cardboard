@@ -103,7 +103,7 @@ final class ServerAliasProbes {
     private static Object nativeDispatcher() throws Exception {
         Object server = Bukkit.getServer().getClass().getMethod("getServer").invoke(Bukkit.getServer());
         Object commands = server.getClass().getMethod("getCommands").invoke(server);
-        return commands.getClass().getMethod("getDispatcher").invoke(commands);
+        return commands.getClass().getMethod("cardboard$dispatcher").invoke(commands);
     }
     private static Object nativeChild(String label) throws Exception {
         Object dispatcher = nativeDispatcher();
@@ -113,7 +113,9 @@ final class ServerAliasProbes {
     private static void executeNative(String command) throws Exception {
         Object server = Bukkit.getServer().getClass().getMethod("getServer").invoke(Bukkit.getServer());
         Object source = server.getClass().getMethod("createCommandSourceStack").invoke(server);
-        nativeDispatcher().getClass().getMethod("execute", String.class, Object.class).invoke(nativeDispatcher(), command, source);
+        Object commands = server.getClass().getMethod("getCommands").invoke(server);
+        commands.getClass().getMethod("performPrefixedCommand", Class.forName("net.minecraft.commands.CommandSourceStack"), String.class)
+                .invoke(commands, source, command);
     }
 
     private static final class Scope implements AutoCloseable {

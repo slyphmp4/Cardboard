@@ -8,8 +8,26 @@ import org.cardboardpowered.bridge.world.ContainerBridge;
 
 public class CraftInventoryJukebox extends CraftInventory implements JukeboxInventory {
 
+    private final Jukebox snapshot;
+
     public CraftInventoryJukebox(Container inventory) {
+        this(inventory, null);
+    }
+
+    public CraftInventoryJukebox(Container inventory, Jukebox snapshot) {
         super(inventory);
+        this.snapshot = snapshot;
+    }
+
+    @Override
+    public void setItem(int slot, ItemStack item) {
+        if (this.snapshot != null && slot == 0) {
+            // A detached block entity has no level. Stage both the song and HAS_RECORD
+            // on its Bukkit state, and leave playback to the real block after update().
+            this.snapshot.setRecord(item);
+        } else {
+            super.setItem(slot, item);
+        }
     }
 
     @Override
@@ -24,6 +42,6 @@ public class CraftInventoryJukebox extends CraftInventory implements JukeboxInve
 
     @Override
     public Jukebox getHolder() {
-        return (Jukebox) ((ContainerBridge)this.inventory).getOwner();
+        return this.snapshot != null ? this.snapshot : (Jukebox) ((ContainerBridge) this.inventory).getOwner();
     }
 }

@@ -85,15 +85,16 @@ public final class Port263Probe extends JavaPlugin {
                     if (error != null) throw new AssertionError("Async chunk query failed", error);
                     require(state == ChunkGenerationState.NOT_GENERATED, "Distant chunk unexpectedly exists");
                     require(!world.isChunkLoaded(distantX, distantZ), "Query loaded a chunk");
-                    getLogger().info("PORT_263_PROBE_OK");
+                    verifyWaterFlow(world, () -> {
+                        completed.set(true);
+                        getLogger().info("PORT_263_PROBE_OK");
+                    });
                 } catch (Throwable failure) {
                     fail(failure);
-                } finally {
-                    completed.set(true);
                 }
             }));
             getServer().getScheduler().runTaskLater(this, () -> {
-                if (!completed.get()) fail(new AssertionError("Async chunk query did not complete"));
+                if (!completed.get()) fail(new AssertionError("Async chunk or fluid probe did not complete"));
             }, 200L);
         } catch (Throwable failure) {
             fail(failure);
@@ -178,6 +179,68 @@ public final class Port263Probe extends JavaPlugin {
             saved.update(true, false);
         }
         getLogger().info("PORT_264_WINTER_OK");
+    }
+
+    private void verifyWaterFlow(World world, Runnable complete) {
+        var spawn = world.getSpawnLocation();
+        var source = world.getBlockAt((spawn.getBlockX() & ~15) + 8, world.getMaxHeight() - 8,
+                (spawn.getBlockZ() & ~15) + 8);
+        var target = source.getRelative(0, -1, 0);
+        var chunk = source.getChunk();
+        boolean added = world.addPluginChunkTicket(chunk.getX(), chunk.getZ(), this);
+        var saved = new java.util.ArrayList<org.bukkit.block.BlockState>();
+        class Gate implements org.bukkit.event.Listener {
+            int calls;
+            @org.bukkit.event.EventHandler
+            public void flow(org.bukkit.event.block.BlockFromToEvent event) {
+                if (event.getBlock().equals(source) && event.getToBlock().equals(target)) {
+                    calls++;
+                    event.setCancelled(true);
+                }
+            }
+        }
+        var gate = new Gate();
+        Runnable cleanup = () -> {
+            org.bukkit.event.HandlerList.unregisterAll(gate);
+            for (var state : saved.reversed()) state.update(true, false);
+            if (added) world.removePluginChunkTicket(chunk.getX(), chunk.getZ(), this);
+        };
+        try {
+            // Seal a vertical channel so no other source can fill the cell under test.
+            for (int y = -2; y <= 0; y++) for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) {
+                var cell = source.getRelative(x, y, z);
+                saved.add(cell.getState());
+                cell.setType(x == 0 && z == 0 && y > -2 ? Material.AIR : Material.STONE, false);
+            }
+            source.setType(Material.WATER, true);
+            getServer().getScheduler().runTaskLater(this, () -> {
+                try {
+                    require(target.getType() == Material.WATER, "Water did not spread without listeners");
+                    source.setType(Material.AIR, false);
+                    target.setType(Material.AIR, false);
+                    Bukkit.getPluginManager().registerEvents(gate, this);
+                    source.setType(Material.WATER, true);
+                    getServer().getScheduler().runTaskLater(this, () -> {
+                        try {
+                            require(gate.calls > 0 && target.isEmpty() && source.getType() == Material.WATER,
+                                    "Cancelled water flow changed a block or did not fire");
+                            getLogger().info("PORT_264_FLOW_OK cancelled=" + gate.calls);
+                            complete.run();
+                        } catch (Throwable failure) {
+                            fail(failure);
+                        } finally {
+                            cleanup.run();
+                        }
+                    }, 16L);
+                } catch (Throwable failure) {
+                    cleanup.run();
+                    fail(failure);
+                }
+            }, 16L);
+        } catch (RuntimeException | Error failure) {
+            cleanup.run();
+            throw failure;
+        }
     }
 
     private void fail(Throwable failure) {

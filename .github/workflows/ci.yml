@@ -317,6 +317,15 @@ jobs:
         run: |
           for f in build/test-results/test/TEST-*.xml; do grep -A2 '<failure ' "$f" | head -10 || true; done
 
+      - name: Inspect command context conversion
+        run: |
+          mc="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/fabric-loom/26.4/minecraft-merged.jar"
+          javap -p -c -classpath "$mc" net.minecraft.commands.Commands | grep -A26 'public void performPrefixedCommand' || true
+          javap -p -c -classpath "$mc" net.minecraft.commands.ParseContext | head -90 || true
+          javap -p -c -classpath "$mc" net.minecraft.commands.ParseBox\$ParseNodeConverter | head -72 || true
+          javap -p -c -classpath "$mc" net.minecraft.server.MinecraftServer | grep -A8 'Commands getCommands()' || true
+          git grep -nE 'getDispatcher\(|\.getMethod\("getDispatcher"|RegistryBuilderProvider' -- tools/ src/main | cut -c1-168 | head -38 || true
+
       - name: Hash canonical Cardboard JAR
         id: checksum
         run: |
