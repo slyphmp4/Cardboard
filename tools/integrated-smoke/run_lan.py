@@ -17,7 +17,9 @@ try:
     for index, (launch, log) in enumerate(zip(launches, logs)):
         command = launch['command']
         if index < 2 and os.environ.get('GITHUB_ACTIONS') == 'true':
-            # Give each SDL client a separate display and a 24-bit GLX visual.
+            # Match Loom's execWithXvfb. GitHub-hosted runners expose a CPU Vulkan
+            # device (Mesa lavapipe) which RenderPearl otherwise filters out.
+            command = [command[0], '-Drenderpearl.vulkan.allowcpudevice=true', *command[1:]]
             command = ['xvfb-run', '-a', '-n', str(101 + index),
                        '-s', '-screen 0 1280x720x24 +extension GLX +render -noreset'] + command
         handle = log.open('w', encoding='utf-8')
@@ -32,6 +34,10 @@ try:
         if time.monotonic() > deadline:
             raise TimeoutError('LAN smoke exceeded 15 minutes')
         if time.monotonic() > next_progress:
+            for log in logs[:2]:
+                content = log.read_text(errors='replace')
+                if 'Failed to create backend Vulkan' in content and 'Failed to create backend OpenGL' in content:
+                    raise RuntimeError(f'No rendering backend for {log.name}')
             markers = sorted(path.name for path in exchange.glob('*'))
             print(f'LAN smoke progress: markers={markers}, exits={[process.poll() for process in processes]}', flush=True)
             next_progress = time.monotonic() + 30

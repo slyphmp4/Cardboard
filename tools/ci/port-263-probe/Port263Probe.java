@@ -21,7 +21,13 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class Port263Probe extends JavaPlugin {
     @Override
     public void onEnable() {
-        getServer().getScheduler().runTask(this, this::verify);
+        getServer().getScheduler().runTask(this, () -> {
+            World world = Bukkit.getWorlds().getFirst();
+            var spawn = world.getSpawnLocation();
+            world.addPluginChunkTicket(spawn.getBlockX() >> 4, spawn.getBlockZ() >> 4, this);
+            // A FULL chunk becomes visible to entity queries on a later tick.
+            getServer().getScheduler().runTaskLater(this, this::verify, 20L);
+        });
     }
 
     private void verify() {
@@ -30,6 +36,9 @@ public final class Port263Probe extends JavaPlugin {
             require(Bukkit.getBukkitVersion().startsWith("26.4"), "Wrong API version");
             World world = Bukkit.getWorlds().getFirst();
             var location = world.getSpawnLocation().add(0, 3, 0);
+            location.setX((location.getBlockX() & ~15) + 8.5);
+            location.setZ((location.getBlockZ() & ~15) + 8.5);
+            location.setY(world.getMaxHeight() - 24);
             verifyWinter(world, location);
             Cushion cushion = world.spawn(location, Cushion.class);
             try {
@@ -120,6 +129,31 @@ public final class Port263Probe extends JavaPlugin {
             try {
                 require(launched.getType() == org.bukkit.entity.EntityType.ICE_BALL, "Wrong ice ball wrapper");
                 require(frostbite.equals(launched.getShooter()), "Lost ice ball shooter");
+                var target = world.spawn(location.clone().add(2, 0, 0), org.bukkit.entity.Pig.class);
+                class Hits implements org.bukkit.event.Listener {
+                    int calls;
+                    @org.bukkit.event.EventHandler
+                    public void hit(org.bukkit.event.entity.ProjectileHitEvent event) {
+                        if (event.getEntity().equals(launched) && target.equals(event.getHitEntity())) {
+                            calls++;
+                            event.setCancelled(calls == 1);
+                        }
+                    }
+                }
+                var hits = new Hits();
+                try {
+                    Bukkit.getPluginManager().registerEvents(hits, this);
+                    double health = target.getHealth();
+                    require(launched.canHitEntity(target), "Ice ball cannot target an unrelated mob");
+                    launched.hitEntity(target, target.getLocation().toVector());
+                    require(hits.calls == 1 && target.getHealth() == health && launched.isValid(),
+                            "Cancelled ice ball hit changed the target or consumed the projectile");
+                    launched.hitEntity(target);
+                    require(hits.calls == 2 && target.getHealth() < health, "Allowed ice ball hit did not cause exactly one hit event and damage");
+                } finally {
+                    org.bukkit.event.HandlerList.unregisterAll(hits);
+                    target.remove();
+                }
             } finally {
                 launched.remove();
             }
@@ -131,7 +165,12 @@ public final class Port263Probe extends JavaPlugin {
         var saved = block.getState();
         class Dispenses implements org.bukkit.event.Listener {
             int calls;
+            int launches;
             boolean cancel = true;
+            @org.bukkit.event.EventHandler
+            public void launch(org.bukkit.event.entity.ProjectileLaunchEvent event) {
+                if (event.getEntity() instanceof org.bukkit.entity.IceBall) launches++;
+            }
             @org.bukkit.event.EventHandler
             public void dispense(org.bukkit.event.block.BlockDispenseEvent event) {
                 if (!event.getBlock().equals(block)) return;
@@ -158,14 +197,15 @@ public final class Port263Probe extends JavaPlugin {
             Bukkit.getPluginManager().registerEvents(events, this);
             require(dispenser.dispense() && events.calls == 1, "Expected a single cancelled dispense event");
             require(inventory.getItem(0).getAmount() == 2, "Cancelled dispense consumed an item");
-            require(world.getNearbyEntitiesByType(org.bukkit.entity.IceBall.class, block.getLocation(), 3).isEmpty(),
+            require(events.launches == 0 && world.getNearbyEntitiesByType(org.bukkit.entity.IceBall.class, block.getLocation(), 3).isEmpty(),
                     "Cancelled dispense spawned an ice ball");
             events.cancel = false;
             require(dispenser.dispense() && events.calls == 2, "Expected a single successful dispense event");
             require(inventory.getItem(0).getAmount() == 1, "Incorrect successful dispense count");
             var balls = world.getNearbyEntitiesByType(org.bukkit.entity.IceBall.class, block.getLocation(), 3);
             try {
-                require(balls.size() == 1, "Expected one dispensed ice ball");
+                require(balls.size() == 1 && events.launches == 1, "Expected one dispensed ice ball, launches=" + events.launches
+                        + ", nearby=" + world.getNearbyEntities(block.getLocation(), 3, 3, 3).stream().map(org.bukkit.entity.Entity::getType).toList());
                 var ball = balls.iterator().next();
                 require(ball.getShooter() instanceof org.bukkit.projectiles.BlockProjectileSource source
                         && block.equals(source.getBlock()), "Missing dispenser shooter");

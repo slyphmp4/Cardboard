@@ -246,7 +246,7 @@ def probe(directory, rcon, command):
             lines = latest.read_text(encoding='utf-8', errors='replace').splitlines()
             for index, line in enumerate(lines):
                 if 'PORT263_AUDIT_FAIL ' in line:
-                    print('\n'.join(lines[index:index + 12]), flush=True)
+                    print('\n'.join(lines[max(0, index - 16):index + 12]), flush=True)
         raise AssertionError(f'API {command}: {len(failures)} failures in {len(values)} checks: {failures}')
     if 'PORT263_AUDIT running=false' not in rcon.command('port263audit status'):
         raise AssertionError('Plugin command disappeared after the probe/data reload')

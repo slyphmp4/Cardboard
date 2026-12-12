@@ -255,9 +255,6 @@ jobs:
       - name: Prepare two clients and real LuckPerms
         run: ./gradlew -PintegratedSmoke -PlanSmoke prepareIntegratedLanSmoke --no-daemon --max-workers=2 --stacktrace
       - name: Join both LAN worlds, then verify LuckPerms on its dedicated server
-        env:
-          GALLIUM_DRIVER: llvmpipe
-          SDL_VIDEO_X11_FORCE_EGL: '1'
         run: timeout 960s python3 tools/integrated-smoke/run_lan.py
       - name: Upload both client logs
         if: always()

@@ -77,7 +77,7 @@ final class ServerAliasProbes {
             try (var scope = new Scope()) {
                 scope.load(Map.of(PREFIX + "collision", PREFIX + "target replaced $1-", PREFIX + "gone", PREFIX + "target old $1-"));
                 executeNative(PREFIX + "collision one");
-                require(scope.calls.equals(List.of("target:replaced,one")), "Native dispatcher did not use the configured alias");
+                require(scope.calls.equals(List.of("target:replaced,one")), "Native dispatcher did not use the configured alias: " + scope.calls);
                 scope.load(Map.of(PREFIX + "next", PREFIX + "target next $1-"));
                 require(map().getCommand(PREFIX + "collision") == scope.collision, "Removing an alias did not restore its displaced command");
                 require(nativeChild(PREFIX + "gone") == null && nativeChild(PREFIX + "next") != null
@@ -114,6 +114,17 @@ final class ServerAliasProbes {
         Object server = Bukkit.getServer().getClass().getMethod("getServer").invoke(Bukkit.getServer());
         Object source = server.getClass().getMethod("createCommandSourceStack").invoke(server);
         Object commands = server.getClass().getMethod("getCommands").invoke(server);
+        String label = command.split(" ", 2)[0];
+        require(nativeChild(label) != null, "Registered command absent from native tree: " + label);
+        var context = Class.forName("net.minecraft.commands.ParseContext");
+        var parsed = context.getMethod("of", Class.forName("net.minecraft.commands.CommandSourceStack")).invoke(null, source);
+        var box = commands.getClass().getMethod("parseBox").invoke(commands);
+        var result = box.getClass().getMethod("parse", String.class, context).invoke(box, command, parsed);
+        try {
+            result.getClass().getMethod("unpack").invoke(result);
+        } catch (java.lang.reflect.InvocationTargetException failure) {
+            throw new AssertionError("Native parser rejected " + command + " using " + parsed.getClass().getName() + ": " + failure.getCause(), failure);
+        }
         commands.getClass().getMethod("performPrefixedCommand", Class.forName("net.minecraft.commands.CommandSourceStack"), String.class)
                 .invoke(commands, source, command);
     }

@@ -738,6 +738,8 @@ accessible field net/minecraft/world/item/crafting/SmithingTransformRecipe templ
 accessible field net/minecraft/world/item/crafting/SmithingTransformRecipe base Lnet/minecraft/world/item/crafting/Ingredient;
 accessible field net/minecraft/world/item/crafting/SmithingTransformRecipe addition Ljava/util/Optional;
 accessible field net/minecraft/world/inventory/MerchantContainer selectionHint I
+accessible method net/minecraft/world/entity/projectile/Projectile canHitEntity (Lnet/minecraft/world/entity/Entity;)Z
+accessible method net/minecraft/world/entity/projectile/Projectile hitTargetOrDeflectSelf (Lnet/minecraft/world/phys/HitResult;)Lnet/minecraft/world/entity/projectile/ProjectileDeflection;
 accessible field net/minecraft/world/entity/projectile/Projectile leftOwner Z
 accessible field net/minecraft/world/entity/projectile/Projectile hasBeenShot Z
 accessible field net/minecraft/world/entity/projectile/Projectile owner Lnet/minecraft/world/entity/EntityReference;
