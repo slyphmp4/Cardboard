@@ -1119,8 +1119,12 @@ public class CraftServer extends CardboardAbstractServer implements Server {
 					theCommand = commandLine;
 				}
 
-				int result = CommandsBridge.dispatcher(vanillaCommandManager).execute(theCommand, source);
-				return result != -1;
+                // Vanilla 26.4 parses contextful arguments against ParseContext, then restores
+                // the original sender for execution. Keep the command map fallback for Bukkit.
+                var parsed = vanillaCommandManager.parseBox().parse(theCommand, net.minecraft.commands.ParseContext.of(source));
+                parsed.unpack();
+                Commands.performCommand(source, parsed, theCommand);
+                return true;
 			} catch(CommandSyntaxException e) {
 				if(e.getType() != CommandSyntaxException
 						.BUILT_IN_EXCEPTIONS

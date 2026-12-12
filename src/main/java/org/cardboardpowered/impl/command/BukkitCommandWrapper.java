@@ -42,13 +42,15 @@ public class BukkitCommandWrapper implements com.mojang.brigadier.Command<Comman
 
     @Override
     public boolean test(CommandSourceStack wrapper) {
-        return true; // Let Bukkit handle permissions
+        CommandSender sender = this.getSender(wrapper);
+        return sender != null && this.command.testPermissionSilent(sender);
     }
 
     @Override
     public int run(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         try {
-            return Bukkit.getServer().dispatchCommand(getSender(context.getSource()),context.getInput()) ? 1 : 0;
+            return ((CraftServer) Bukkit.getServer()).getCommandMap()
+                    .dispatch(getSender(context.getSource()), context.getInput()) ? 1 : 0;
         } catch (Exception e) {
             e.printStackTrace();
             return 0;

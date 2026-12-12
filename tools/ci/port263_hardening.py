@@ -206,6 +206,8 @@ def start(directory, phase, java):
                     process.wait(timeout=15)
         finally:
             output.close()
+            lines = (directory / f'console-{phase}.log').read_text(encoding='utf-8', errors='replace').splitlines()
+            print('\n'.join(lines[-100:]), flush=True)
         raise
 
 

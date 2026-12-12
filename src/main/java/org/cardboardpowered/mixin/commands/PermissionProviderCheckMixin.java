@@ -36,10 +36,10 @@ public abstract class PermissionProviderCheckMixin
     }
 
     /**
-     * Minecraft 26.2 vanilla permission check with Bukkit/LuckPerms support.
+     * Minecraft 26.4 vanilla permission check with Bukkit/LuckPerms support.
      *
      * @author Cardboard
-     * @reason Bridge Minecraft 26.2 PermissionCheck into Bukkit permissions
+     * @reason Bridge Minecraft 26.4 PermissionCheck into Bukkit permissions
      */
     @Overwrite
     public boolean test(PermissionSetSupplier supplier) {

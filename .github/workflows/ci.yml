@@ -76,7 +76,7 @@ jobs:
         run: |
           set -- build/libs/Cardboard-*.jar
           test "$#" -eq 1
-          echo "$EXPECTED_SHA  independent regression" | sha256sum --check
+          echo "$EXPECTED_SHA  $1" | sha256sum --check
           ./gradlew -p tools/port263-fixture build --no-daemon --max-workers=2
           ./gradlew -p tools/compatibility/plugin build --no-daemon --max-workers=2
           ./gradlew -p tools/torture/plugin build --no-daemon --max-workers=2
@@ -125,7 +125,7 @@ jobs:
         run: |
           set -- build/libs/Cardboard-*.jar
           test "$#" -eq 1
-          echo "$EXPECTED_SHA  restart" | sha256sum --check
+          echo "$EXPECTED_SHA  $1" | sha256sum --check
           ./gradlew -p tools/port263-fixture build --no-daemon --max-workers=2
           ./gradlew -p tools/compatibility/plugin build --no-daemon --max-workers=2
           ./gradlew -p tools/torture/plugin build --no-daemon --max-workers=2
@@ -306,7 +306,6 @@ jobs:
         run: ./gradlew clean build --no-daemon --max-workers=3 -PportDiagnostics
 
       - name: Verify access widener and required Minecraft mixin descriptors
-        if: always()
         run: |
           mc="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/fabric-loom/26.4/minecraft-merged.jar"
           java tools/ci/CheckAccessWidener.java "$mc"
@@ -321,10 +320,10 @@ jobs:
         id: checksum
         run: |
           set -eu
-          set -- build/libs/Cardboard-*.jar
-          test "$#" -eq 1
-          digest=$(sha256sum "$1" | cut -d' ' -f1)
-          echo "$digest  $1"
+          jar=$(python3 -c 'from tools.ci.port263_hardening import production_jar; print(production_jar().resolve())')
+          digest=$(sha256sum "$jar" | cut -d' ' -f1)
+          echo "$digest  $jar"
+          echo "path=$jar" >> "$GITHUB_OUTPUT"
           echo "sha=$digest" >> "$GITHUB_OUTPUT"
 
       - name: Upload Cardboard JAR
@@ -333,7 +332,7 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: cardboard-${{ github.sha }}-attempt-${{ github.run_attempt }}
-          path: build/libs/Cardboard-*.jar
+          path: ${{ steps.checksum.outputs.path }}
           if-no-files-found: error
           compression-level: 0
           retention-days: 14

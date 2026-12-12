@@ -98,36 +98,58 @@ public class CheckMixinTargets {
     }
 
     public static void main(String[] args) throws Exception {
-        var config = Files.readString(Path.of("src/main/resources/bukkitfabric.mixins.json"));
-        var pattern = Pattern.compile("\"([\\w.]+)\"");
-        var names = pattern.matcher(config.substring(config.indexOf("\"mixins\"")));
         try (ZipFile game = new ZipFile(args[0])) {
-            while (names.find()) {
-                String name = names.group(1).replace('.', '/');
-                Path file = Path.of("build/classes/java/main/org/cardboardpowered/mixin/" + name + ".class");
-                if (!Files.isRegularFile(file)) continue;
-                var mixin = ClassFile.of().parse(file);
-                for (var a : annotations(mixin)) {
-                    if (!a.className().stringValue().endsWith("/Mixin;")) continue;
-                    var owners = new ArrayList<>(strings(a, "targets"));
-                    for (var v : values(a, "value")) {
-                        if (v instanceof AnnotationValue.OfClass c) {
-                            String descriptor = c.className().stringValue();
-                            owners.add(descriptor.substring(1, descriptor.length() - 1));
-                        }
-                    }
-                    if (owners.size() != 1) continue;
-                    String owner = owners.getFirst().replace('.', '/');
-                    if (!owner.startsWith("net/minecraft/")) continue;
-                    var entry = game.getEntry(owner + ".class");
-                    check(entry != null, name + " -> " + owner);
-                    if (entry != null) try (var in = game.getInputStream(entry)) {
-                        audit(name, mixin, ClassFile.of().parse(in.readAllBytes()));
+            // Login completion is owned by Mojang. Assert the native path still carries
+            // the server session id and the 26.4 option byte in the same method.
+            try (var in = game.getInputStream(game.getEntry("net/minecraft/server/network/ServerLoginPacketListenerImpl.class"))) {
+                var login = ClassFile.of().parse(in.readAllBytes());
+                check(login.methods().stream().anyMatch(method ->
+                        calls(method, "Lnet/minecraft/server/network/ServerConnectionListener;getSessionId()Ljava/util/UUID;")
+                        && calls(method, "Lnet/minecraft/network/protocol/login/ClientboundLoginFinishedPacket;<init>(Lcom/mojang/authlib/GameProfile;Ljava/util/UUID;B)V")),
+                        "Login packet must include the server session id and negotiated flags");
+            }
+            var resources = Path.of("src/main/resources");
+            var configs = Pattern.compile("\"([\\w.-]+\\.mixins\\.json)\"").matcher(Files.readString(resources.resolve("fabric.mod.json")));
+            while (configs.find()) {
+                var config = Files.readString(resources.resolve(configs.group(1)));
+                var pkg = Pattern.compile("\"package\"\\s*:\\s*\"([\\w.]+)\"").matcher(config);
+                if (!pkg.find()) throw new IllegalStateException("Missing package in " + configs.group(1));
+                var lists = Pattern.compile("\"(?:mixins|client|server)\"\\s*:\\s*\\[([^\\]]*)\\]").matcher(config);
+                while (lists.find()) {
+                    var names = Pattern.compile("\"([\\w.]+)\"").matcher(lists.group(1));
+                    while (names.find()) {
+                        String name = (pkg.group(1) + "." + names.group(1)).replace('.', '/');
+                        inspect(game, name, Path.of("build/classes/java/main/" + name + ".class"));
                     }
                 }
             }
+            inspect(game, "iCommon.MixinWorld_18", Path.of("build/classes/icommonWorld/me/isaiah/common/mixin/R1_21/MixinWorld_18.class"));
         }
         System.out.printf("Mixin descriptors checked %d, missing %d%n", checks, missing);
         if (checks == 0 || missing != 0) System.exit(1);
+    }
+
+    private static void inspect(ZipFile game, String name, Path file) throws Exception {
+        check(Files.isRegularFile(file), "Missing compiled mixin " + name);
+        if (!Files.isRegularFile(file)) return;
+        var mixin = ClassFile.of().parse(file);
+        for (var a : annotations(mixin)) {
+            if (!a.className().stringValue().endsWith("/Mixin;")) continue;
+            var owners = new ArrayList<>(strings(a, "targets"));
+            for (var v : values(a, "value")) {
+                if (v instanceof AnnotationValue.OfClass c) {
+                    String descriptor = c.className().stringValue();
+                    owners.add(descriptor.substring(1, descriptor.length() - 1));
+                }
+            }
+            if (owners.size() != 1) continue;
+            String owner = owners.getFirst().replace('.', '/');
+            if (!owner.startsWith("net/minecraft/")) continue;
+            var entry = game.getEntry(owner + ".class");
+            check(entry != null, name + " -> " + owner);
+            if (entry != null) try (var in = game.getInputStream(entry)) {
+                audit(name, mixin, ClassFile.of().parse(in.readAllBytes()));
+            }
+        }
     }
 }
