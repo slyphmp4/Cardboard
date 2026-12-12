@@ -406,16 +406,34 @@ public abstract class EntityMixin implements CommandSourceBridge, EntityBridge {
         this.cardboard$spawnReason = reason;
     }
 
+    @org.spongepowered.asm.mixin.Unique private boolean cardboard$freezeLocked;
+
+    @Override public boolean cardboard$isFreezeLocked() {
+        return this.cardboard$freezeLocked;
+    }
+
+    @Override public void cardboard$lockFreezeTicks(boolean locked) {
+        this.cardboard$freezeLocked = locked;
+    }
+
+    // Explicit setTicksFrozen remains available to plugins and to the world loader.
+    @Inject(method = {"clearFreeze()V", "freezeForTicks(I)V"}, at = @At("HEAD"), cancellable = true)
+    private void cardboard$preventFreezeChange(CallbackInfo ci) {
+        if (this.cardboard$freezeLocked) ci.cancel();
+    }
+
     @Inject(method = "saveWithoutId", at = @At("TAIL"))
     private void cardboard$savePersistentData(ValueOutput output, CallbackInfo ci) {
         // Unused Bukkit wrappers must not be allocated for every saved native entity.
         if (this.bukkitEntity != null) this.bukkitEntity.storeBukkitValues(output);
+        if (this.cardboard$freezeLocked) output.putBoolean("Paper.FreezeLock", true);
         if (this.cardboard$spawnReason != null) output.putString("Paper.SpawnReason", this.cardboard$spawnReason.name());
     }
 
     @Inject(method = "load", at = @At("TAIL"))
     private void cardboard$loadPersistentData(ValueInput input, CallbackInfo ci) {
         Entity self = (Entity) (Object) this;
+        this.cardboard$freezeLocked = input.getBooleanOr("Paper.FreezeLock", false);
         var reason = input.getString("Paper.SpawnReason");
         this.cardboard$spawnReason = null;
         if (reason.isPresent()) {

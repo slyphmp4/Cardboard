@@ -251,6 +251,12 @@ public abstract class LivingEntityMixin extends EntityMixin implements LivingEnt
         return 0;
     }
 
+    @WrapOperation(method = "aiStep", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/LivingEntity;setTicksFrozen(I)V"))
+    private void cardboard$naturalThaw(LivingEntity entity, int ticks, Operation<Void> original) {
+        if (!this.cardboard$isFreezeLocked()) original.call(entity, ticks);
+    }
+
     // Consume the caller's cause before any plugin callbacks. Nested changes
     // must not inherit the cause of the outer event.
     @WrapMethod(method = "addEffect(Lnet/minecraft/world/effect/MobEffectInstance;Lnet/minecraft/world/entity/Entity;)Z")

@@ -26,7 +26,6 @@ import org.bukkit.craftbukkit.CraftServer;
 import org.bukkit.craftbukkit.damage.CraftDamageSource;
 import org.bukkit.craftbukkit.inventory.CraftItemStack;
 import org.bukkit.entity.memory.MemoryKey;
-import org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason;
 import org.bukkit.event.entity.EntityRegainHealthEvent.RegainReason;
 import org.bukkit.inventory.EntityEquipment;
 import org.bukkit.inventory.EquipmentSlot;
@@ -591,11 +590,6 @@ public class CraftLivingEntity extends CraftEntity implements LivingEntity {
         return super.getChunk();
     }
 
-    @Override
-    public SpawnReason getEntitySpawnReason() {
-        // TODO Auto-generated method stub
-        return null;
-    }
 
     @Override
     public boolean isInBubbleColumn() {

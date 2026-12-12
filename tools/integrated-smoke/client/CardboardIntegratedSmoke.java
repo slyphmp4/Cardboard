@@ -33,6 +33,7 @@ public final class CardboardIntegratedSmoke implements ClientModInitializer {
     private volatile int stage;
     private int world;
     private CompletableFuture<Void> verification;
+    private CompletableFuture<Boolean> guestReady;
     private Throwable clientProbeFailure;
     private Plugin previousPlugin;
     private Object previousRegistry;
@@ -122,6 +123,20 @@ public final class CardboardIntegratedSmoke implements ClientModInitializer {
                 } else closeWorld(client);
             } else if (stage == 5 && Files.exists(EXCHANGE.resolve("joined-" + world))) {
                 var server = client.getSingleplayerServer();
+                // The client may have the world before the server has received
+                // the loaded acknowledgement. Until then vanilla rejects PvP.
+                if (guestReady == null) {
+                    guestReady = CompletableFuture.supplyAsync(() -> {
+                        var id = net.minecraft.core.UUIDUtil.createOfflinePlayerUUID("SmokeGuest");
+                        var guest = server.getPlayerList().getPlayer(id);
+                        return guest != null && guest.connection.hasClientLoaded() && guest.getInvulnerableTime() <= 0;
+                    }, server);
+                    return;
+                }
+                if (!guestReady.isDone()) return;
+                boolean ready = guestReady.join();
+                guestReady = null;
+                if (!ready) return;
                 verification = CompletableFuture.runAsync(() -> verifyLanGuest(server), server);
                 stage = 6;
             } else if (stage == 6 && verification.isDone()) {

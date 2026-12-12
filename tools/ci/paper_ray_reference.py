@@ -9,7 +9,7 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
 CASES = {
-    'freezing-effect-cancel-add-change-remove', 'freezing-damage-cancel-edit-source',
+    'freeze-lock-and-explicit-writes', 'freezing-effect-cancel-add-change-remove', 'freezing-damage-cancel-edit-source',
     'ray-legacy-location-blocks', 'ray-position-block-filters-and-fluids',
     'ray-entities-combined-nearest-and-radius', 'ray-builder-targets-modes-and-input-copies',
     'line-of-sight-blocked-clear-world-and-range', 'ray-validation-and-empty-result-contracts',

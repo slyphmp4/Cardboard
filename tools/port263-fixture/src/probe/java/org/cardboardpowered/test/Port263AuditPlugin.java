@@ -53,7 +53,22 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
     }
 
     @Override
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (!command.getName().equals("cbjoinprobe")) return null;
+        return args.length == 1 && "ready".startsWith(args[0]) ? List.of("ready") : List.of();
+    }
+
+    @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (command.getName().equals("cbjoinprobe")) {
+            require(sender instanceof org.bukkit.entity.Player && !sender.isOp() && !sender.hasPermission("port263audit.run"),
+                    "Expected the original non-op player");
+            require(args.length == 2 && args[0].equals("ready") && args[1].matches("[12]"), "Unexpected round");
+            var key = new NamespacedKey("cardboard_port263_fixture", "probe");
+            require(Registry.ENTITY_TYPE.get(key) != null && Registry.BLOCK.get(key) != null, "Missing mod registrations");
+            getLogger().info("DIRECT_COMMAND " + sender.getName() + " round=" + args[1]);
+            return true;
+        }
         if (ServerRestartFixture.command(this, sender, args)) return true;
         if (timings.handle(this, sender, args)) return true;
         if (args.length == 1 && args[0].equals("run")) {
@@ -61,13 +76,15 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
             running = true;
             results.clear();
             Bukkit.getScheduler().runTask(this, this::verify);
-        } else if (args.length == 1 && (args[0].equals("persist") || args[0].equals("verify-persist"))) {
+        } else if (args.length == 1 && (args[0].equals("persist") || args[0].equals("verify-persist") || args[0].equals("verify-263"))) {
             if (running) throw new IllegalStateException("Audit is already running");
             running = true;
             results.clear();
-            boolean verify = args[0].equals("verify-persist");
+            boolean upgrade = args[0].equals("verify-263");
+            boolean verify = upgrade || args[0].equals("verify-persist");
             Bukkit.getScheduler().runTask(this, () -> atLoadedSpawn(() -> {
-                check(verify ? "persisted-mod-content" : "prepare-persisted-mod-content", () -> persistence(verify));
+                check(verify ? "persisted-mod-content" : "prepare-persisted-mod-content", () -> persistence(verify, upgrade));
+                if (upgrade) check("fresh-chunk-after-upgrade", () -> verifyNewTerrain(Bukkit.getWorlds().getFirst()));
                 check(verify ? "persisted-template-content" : "prepare-persisted-template-content", () -> StructureTemplateProbes.persistence(Bukkit.getWorlds().getFirst(), verify));
                 check(verify ? "persisted-raid-pdc" : "prepare-persisted-raid-pdc", () -> RaidPdcProbes.persistence(Bukkit.getWorlds().getFirst(), verify));
                 finish();
@@ -77,7 +94,19 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
         return true;
     }
 
-    private void persistence(boolean verify) throws Exception {
+    private void verifyNewTerrain(World world) {
+        var origin = world.getSpawnLocation();
+        int x = (origin.getBlockX() >> 4) + 128;
+        int z = (origin.getBlockZ() >> 4) + 128;
+        require(!world.isChunkGenerated(x, z), "Expected previously untouched chunk");
+        var chunk = world.getChunkAt(x, z);
+        var block = chunk.getBlock(8, world.getMaxHeight() - 10, 8);
+        require(block.isEmpty(), "Unexpected fresh chunk contents");
+        block.setType(Material.BRITTLE_ICE, false);
+        world.save();
+    }
+
+    private void persistence(boolean verify, boolean upgrade) throws Exception {
         var world = Bukkit.getWorlds().getFirst();
         var key = new NamespacedKey("cardboard_port263_fixture", "probe");
         var location = world.getSpawnLocation().add(5, 2, 5);
@@ -119,6 +148,7 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
             ((org.bukkit.block.Jukebox) jukebox.getState()).getInventory().setRecord(new ItemStack(Material.MUSIC_DISC_13));
             var frost = world.spawn(location.clone().add(0.5, 3, 0.5), org.bukkit.entity.Frostbite.class);
             frost.setAI(false);
+            frost.lockFreezeTicks(true);
             frost.setGravity(false);
             frost.setInvulnerable(true);
             frost.setRemoveWhenFarAway(false);
@@ -140,20 +170,33 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
             require(Class.forName("org.cardboardpowered.test.Port263Fixture")
                     .getMethod("readMarker", Class.forName("net.minecraft.world.item.ItemStack")).invoke(null, restored).equals(1729),
                     "Saved custom component did not survive restart");
-            var frost = Bukkit.getEntity(java.util.UUID.fromString(values.get("frost").getAsString()));
-            require(frost instanceof org.bukkit.entity.Frostbite && frost.isValid()
-                    && frost.getEntitySpawnReason() == org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CUSTOM
-                    && Integer.valueOf(264).equals(frost.getPersistentDataContainer().get(marker, org.bukkit.persistence.PersistentDataType.INTEGER)),
-                    "Saved Frostbite, its wrapper or plugin data did not survive restart");
-            var ice = ((org.bukkit.block.Barrel) barrel.getState()).getInventory().getItem(4);
-            require(ice != null && ice.getType() == Material.ICE_BALL && ice.getAmount() == 3
-                    && Integer.valueOf(264).equals(ice.getItemMeta().getPersistentDataContainer().get(marker, org.bukkit.persistence.PersistentDataType.INTEGER)),
-                    "Saved ice balls lost their count or plugin data");
-            var disc = ((org.bukkit.block.Jukebox) jukebox.getState()).getInventory().getRecord();
-            require(disc != null && disc.getType() == Material.MUSIC_DISC_13, "Jukebox record did not persist");
-            frost.remove();
-            jukebox.setType(Material.AIR, false);
-            barrel.setType(Material.AIR, false);
+            if (upgrade) {
+                require(!values.has("frost"), "Upgrade must read a 26.3 save");
+                Files.writeString(getDataFolder().toPath().resolve("upgraded-from-263"), "26.3");
+            } else {
+                var frost = Bukkit.getEntity(java.util.UUID.fromString(values.get("frost").getAsString()));
+                require(frost instanceof org.bukkit.entity.Frostbite && frost.isValid() && frost.isFreezeTickingLocked()
+                        && frost.getEntitySpawnReason() == org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CUSTOM
+                        && Integer.valueOf(264).equals(frost.getPersistentDataContainer().get(marker, org.bukkit.persistence.PersistentDataType.INTEGER)),
+                        "Saved Frostbite invalid after restart: " + (frost == null ? "missing" :
+                            frost.getType() + " valid=" + frost.isValid() + " reason=" + frost.getEntitySpawnReason()
+                            + " locked=" + frost.isFreezeTickingLocked()));
+                var ice = ((org.bukkit.block.Barrel) barrel.getState()).getInventory().getItem(4);
+                require(ice != null && ice.getType() == Material.ICE_BALL && ice.getAmount() == 3
+                        && Integer.valueOf(264).equals(ice.getItemMeta().getPersistentDataContainer().get(marker, org.bukkit.persistence.PersistentDataType.INTEGER)),
+                        "Saved ice balls lost their count or plugin data");
+                var disc = ((org.bukkit.block.Jukebox) jukebox.getState()).getInventory().getRecord();
+                require(disc != null && disc.getType() == Material.MUSIC_DISC_13, "Jukebox record did not persist");
+                frost.remove();
+                jukebox.setType(Material.AIR, false);
+                barrel.setType(Material.AIR, false);
+                if (Files.exists(getDataFolder().toPath().resolve("upgraded-from-263"))) {
+                    var origin = world.getSpawnLocation();
+                    var chunk = world.getChunkAt((origin.getBlockX() >> 4) + 128, (origin.getBlockZ() >> 4) + 128);
+                    require(chunk.getBlock(8, world.getMaxHeight() - 10, 8).getType() == Material.BRITTLE_ICE,
+                            "Fresh 26.4 chunk did not survive restart");
+                }
+            }
             entity.remove();
             block.setBlockData(Bukkit.createBlockData(values.get("previous").getAsString()), false);
             world.setBiome(biomeLocation, Registry.BIOME.get(NamespacedKey.fromString(values.get("previousBiome").getAsString())));

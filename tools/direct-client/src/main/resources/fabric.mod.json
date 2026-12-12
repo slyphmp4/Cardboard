@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "cardboard_connection_test",
+  "version": "1.0.0",
+  "name": "Direct client smoke",
+  "environment": "client",
+  "entrypoints": { "client": ["org.cardboardpowered.test.DirectClient"] },
+  "depends": { "minecraft": "26.4", "java": ">=25", "fabricloader": ">=0.20.1", "fabric-api": ">=0.169.3+26.4" }
+}

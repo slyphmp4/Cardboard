@@ -48,6 +48,12 @@ public final class WinterFixture {
         return result == null ? null : result.getUUID();
     }
 
+    public static void freeze(Object target, int ticks) {
+        var entity = (LivingEntity) target;
+        if (ticks == 0) entity.clearFreeze();
+        else entity.freezeForTicks(ticks);
+    }
+
     public static boolean attack(Object source, Object target) {
         var attacker = (Frostbite) source;
         return attacker.doHurtTarget((ServerLevel) attacker.level(), (LivingEntity) target);

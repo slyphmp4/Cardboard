@@ -30,6 +30,10 @@ public interface EntityBridge {
 
     void cardboard$setSpawnReason(org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason reason);
 
+    boolean cardboard$isFreezeLocked();
+
+    void cardboard$lockFreezeTicks(boolean locked);
+
     boolean isValidBF();
 
     void setValid(boolean b);

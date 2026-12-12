@@ -100,6 +100,74 @@ jobs:
             build/hardening-server/plugins/CardboardPort263Audit/*.json
           if-no-files-found: ignore
 
+  world-upgrade:
+    name: Modded world upgrade 26.3 to 26.4 and rollback
+    needs: cardboard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+      - name: Fetch tested Cardboard binary
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.cardboard.outputs.jar_id }}
+          merge-multiple: true
+          path: build/libs
+      - name: Verify binary and build 26.4 fixtures
+        env:
+          EXPECTED_SHA: ${{ needs.cardboard.outputs.jar_sha }}
+        run: |
+          set -- build/libs/Cardboard-*.jar
+          test "$#" -eq 1
+          echo "$EXPECTED_SHA  $1" | sha256sum --check
+          ./gradlew -p tools/port263-fixture build --no-daemon --max-workers=2
+          ./gradlew -p tools/compatibility/plugin build --no-daemon --max-workers=2
+          ./gradlew -p tools/torture/plugin build --no-daemon --max-workers=2
+      - name: Check out pinned 26.3 release separately
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: baseline
+          ref: 944000d2a13f1decccb55817484567f9d0dcc230
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Build 26.3 release and fixtures
+        working-directory: baseline
+        run: |
+          cat > "$RUNNER_TEMP/central.gradle" <<'EOF'
+          def central = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          beforeSettings { settings ->
+              settings.pluginManagement.repositories.maven { url = central }
+          }
+          allprojects {
+              repositories.withType(MavenArtifactRepository).configureEach { repo ->
+                  if (repo.url?.host == 'repo.maven.apache.org') repo.url = uri(central)
+              }
+          }
+          EOF
+          ./gradlew --init-script "$RUNNER_TEMP/central.gradle" build --no-daemon --max-workers=2
+          for fixture in tools/port263-fixture tools/compatibility/plugin tools/torture/plugin; do
+            ./gradlew --init-script "$RUNNER_TEMP/central.gradle" -p "$fixture" build --no-daemon --max-workers=2
+          done
+      - name: Upgrade on a copy and verify rollback on another copy
+        run: python3 tools/ci/world_upgrade.py
+      - name: Upload migration diagnostics
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: world-upgrade-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: |
+            build/world-upgrade/report.json
+            build/world-upgrade/*/console-*.log
+            build/world-upgrade/*/probe-*.json
+          if-no-files-found: ignore
+
   server-operations:
     name: Server restart lifecycle and saved-data smoke
     needs: cardboard
@@ -172,6 +240,54 @@ jobs:
             run/logs/**
             run/crash-reports/**
           if-no-files-found: ignore
+
+  direct-client:
+    name: Direct TCP login, command tree and reconnect across four server profiles
+    needs: cardboard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "true"
+      ALSOFT_DRIVERS: "null"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Set up Temurin JDK 25
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: "25"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-provider: basic
+      - name: Install software graphics and Xvfb
+        run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers libvulkan1 libflite1 xcursor-themes
+      - name: Fetch tested Cardboard binary
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.cardboard.outputs.jar_id }}
+          merge-multiple: true
+          path: build/libs
+      - name: Build the independent client and fixture
+        run: |
+          ./gradlew -p tools/port263-fixture build --no-daemon --max-workers=2
+          ./gradlew -p tools/direct-client classes --no-daemon --max-workers=2
+      - name: Join and reconnect to each isolated server
+        env:
+          EXPECTED_SHA: ${{ needs.cardboard.outputs.jar_sha }}
+        run: python3 tools/ci/direct_client.py
+      - name: Upload direct connection logs
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: direct-client-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: build/direct-client/*/*.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   integrated-client:
     name: Integrated client two-world lifecycle smoke

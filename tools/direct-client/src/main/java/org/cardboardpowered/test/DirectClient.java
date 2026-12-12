@@ -1,0 +1,96 @@
+package org.cardboardpowered.test;
+
+import com.mojang.brigadier.suggestion.Suggestions;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.ConnectScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+
+/** Two separate connections by a non-operator. Only the fixture profile loads the content mod. */
+public final class DirectClient implements ClientModInitializer {
+    private static final String ADDRESS = "127.0.0.1:25589";
+    private final String profile = System.getProperty("cardboard.connectionProfile");
+    private final boolean fixture = "fixture".equals(profile);
+    private final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(180);
+    private int round = 1;
+    private int stage;
+    private long next;
+    private CompletableFuture<Suggestions> completion;
+
+    @Override public void onInitializeClient() {
+        var loader = FabricLoader.getInstance();
+        if (loader.isModLoaded("cardboard") || loader.isModLoaded("cardboard_port263_fixture") != fixture) {
+            throw new IllegalStateException("Client mod set differs from " + profile);
+        }
+        ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+    }
+
+    private void tick(Minecraft client) {
+        try {
+            long now = System.nanoTime();
+            if (now > deadline) throw new AssertionError("Timed out in " + profile + " round " + round + " stage " + stage
+                    + ", screen=" + (client.gui.screen() == null ? "none" : client.gui.screen().getTitle().getString()));
+            if (now < next) return;
+            if (stage == 0) {
+                if (!client.isGameLoadFinished() || client.gui.overlay() != null) return;
+                ConnectScreen.startConnecting(new TitleScreen(), client, ServerAddress.parseString(ADDRESS),
+                        new ServerData("Direct server smoke", ADDRESS, ServerData.Type.LAN), false, null);
+                stage = 1;
+                return;
+            }
+            if (stage == 4) {
+                if (client.player != null || client.level != null) return;
+                if (++round > 2) {
+                    System.out.println("DIRECT_CLIENT_PASS " + profile);
+                    stage = 5;
+                    client.stop();
+                } else {
+                    next = now + TimeUnit.SECONDS.toNanos(1);
+                    stage = 0;
+                }
+                return;
+            }
+            if (stage == 5) return;
+            if (client.player == null || client.level == null) {
+                if (stage != 1) throw new AssertionError("Unexpected disconnect in " + profile);
+                return;
+            }
+            if (client.getSingleplayerServer() != null) throw new AssertionError("Expected a TCP connection");
+            var connection = client.player.connection;
+            var context = connection.getSuggestionsProvider();
+            if (stage == 1) {
+                var root = connection.commandSuggestions().parse("", context).parseResults().getContext().getRootNode();
+                if (root.getChild("help") == null || (fixture && root.getChild("cbjoinprobe") == null)) return;
+                if (root.getChild("op") != null || root.getChild("stop") != null || root.getChild("port263audit") != null)
+                    throw new AssertionError("Operator command exposed to guest");
+                if (fixture && BuiltInRegistries.ITEM.get(Identifier.parse("cardboard_port263_fixture:probe")).isEmpty())
+                    throw new AssertionError("Test mod item not registered on client");
+                completion = connection.commandSuggestions().parse(fixture ? "cbjoinprobe re" : "he", context).computeSuggestions();
+                stage = 2;
+            } else if (stage == 2 && completion.isDone()) {
+                var suggestions = completion.join().getList();
+                String expected = fixture ? "ready" : "help";
+                if (suggestions.stream().noneMatch(entry -> entry.getText().equals(expected)))
+                    throw new AssertionError("Missing completion " + expected + " in " + suggestions);
+                connection.sendCommand(fixture ? "cbjoinprobe ready " + round : "help");
+                System.out.println("DIRECT_JOIN " + profile + " round=" + round + " tab=" + expected);
+                next = now + TimeUnit.SECONDS.toNanos(2);
+                stage = 3;
+            } else if (stage == 3) {
+                client.disconnect(new TitleScreen(), false);
+                stage = 4;
+            }
+        } catch (Throwable failure) {
+            failure.printStackTrace();
+            System.exit(1);
+        }
+    }
+}

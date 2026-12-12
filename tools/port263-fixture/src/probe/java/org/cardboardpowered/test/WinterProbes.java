@@ -64,6 +64,17 @@ final class WinterProbes {
                 require(scene.damage.isEmpty(), "Applying an effect caused damage without a tick");
             }
         });
+        check.accept("freeze-lock-and-explicit-writes", () -> {
+            try (var scene = new Scene(plugin, pos)) {
+                var pig = scene.pig;
+                require(!pig.isFreezeTickingLocked(), "New pig already locked");
+                pig.lockFreezeTicks(true);
+                pig.setFreezeTicks(19);
+                require(pig.isFreezeTickingLocked() && pig.getFreezeTicks() == 19, "Explicit write failed while locked");
+                pig.lockFreezeTicks(false);
+                require(!pig.isFreezeTickingLocked() && pig.getFreezeTicks() == 19, "Unlock changed ticks");
+            }
+        });
         check.accept("freezing-damage-cancel-edit-source", () -> {
             try (var scene = new Scene(plugin, pos)) {
                 var pig = scene.pig;
@@ -100,6 +111,22 @@ final class WinterProbes {
 
     static void verifyNative(World world, Plugin plugin, BiConsumer<String, WorldRayTraceProbes.Checked> check) {
         var pos = position(world);
+        check.accept("freeze-lock-native-growth-and-clear", () -> {
+            try (var scene = new Scene(plugin, pos)) {
+                var pig = scene.pig;
+                var freeze = fixture().getMethod("freeze", Object.class, int.class);
+                freeze.invoke(null, handle(pig), 11);
+                require(pig.getFreezeTicks() == 11, "Unblocked native freeze failed");
+                pig.lockFreezeTicks(true);
+                freeze.invoke(null, handle(pig), 7);
+                require(pig.getFreezeTicks() == 11, "Freeze lock allowed growth");
+                freeze.invoke(null, handle(pig), 0);
+                require(pig.getFreezeTicks() == 11, "Freeze lock allowed clearing");
+                pig.lockFreezeTicks(false);
+                freeze.invoke(null, handle(pig), 0);
+                require(pig.getFreezeTicks() == 0, "Unlock did not allow clearing");
+            }
+        });
         check.accept("freezing-damage-fabric-bukkit-order", () -> {
             var veto = new java.util.concurrent.atomic.AtomicBoolean(true);
             try (var scene = new Scene(plugin, pos); var observer = observe(scene.pig, scene.trace, veto::get)) {

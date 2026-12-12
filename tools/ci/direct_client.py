@@ -1,0 +1,123 @@
+"""One isolated loopback server and a separate real Minecraft client for each layer."""
+import asyncio
+import hashlib
+import json
+import os
+from pathlib import Path
+import secrets
+import shutil
+import subprocess
+import sys
+import uuid
+
+import port263_hardening as harness
+
+ROOT = harness.ROOT
+sys.path.insert(0, str(ROOT / 'tools' / 'torture'))
+import run as status
+
+PORT = 25589
+CLIENT = ROOT / 'tools/direct-client'
+FIXTURES = ROOT / 'tools/port263-fixture/build/libs'
+PROFILES = ('vanilla', 'fabric', 'cardboard', 'fixture')
+
+
+async def ping():
+    reader, writer = await asyncio.open_connection('127.0.0.1', PORT)
+    try:
+        writer.write(status.status_request('127.0.0.1', PORT, 0))
+        await writer.drain()
+        reply = await status.read_status_response(reader)
+        version = reply['version']
+        if '26.4' not in version['name'] or not isinstance(version['protocol'], int):
+            raise AssertionError(f'Unexpected server version {version}')
+        token = secrets.token_bytes(8)
+        writer.write(b'\x09\x01' + token)
+        await writer.drain()
+        if await reader.readexactly(10) != b'\x09\x01' + token:
+            raise AssertionError('Incorrect status pong')
+        print('DIRECT_PING', version, flush=True)
+    finally:
+        writer.close()
+        await writer.wait_closed()
+
+
+def provision(directory, profile):
+    directory.mkdir(parents=True, exist_ok=False)
+    client = CLIENT / ('run-' + profile)
+    if client.exists() and any(client.iterdir()):
+        raise FileExistsError('Refusing to reuse a client directory')
+    harness.write_server_properties(directory, secrets.token_hex(24))
+    (directory / 'eula.txt').write_text('eula=true\n')
+    digest = hashlib.md5(b'OfflinePlayer:DirectGuest', usedforsecurity=False).digest()
+    guest = {'name': 'DirectGuest', 'uuid': str(uuid.UUID(bytes=digest, version=3))}
+    (directory / 'whitelist.json').write_text(json.dumps([guest]))
+    cache = Path(os.environ.get('GRADLE_USER_HOME', Path.home() / '.gradle')) / 'caches'
+    lock = harness.LOCK
+    info = cache / 'fabric-loom' / lock['minecraft'] / 'mojang_minecraft_info.json'
+    server = json.loads(info.read_text())['downloads']['server']
+    harness.download(server['url'], directory / 'server.jar', 'sha1', server['sha1'])
+    if profile == 'vanilla':
+        return 'server.jar'
+    url = ('https://meta.fabricmc.net/v2/versions/loader/'
+           f"{lock['minecraft']}/{lock['loader']}/{lock['installer']}/server/jar")
+    harness.download(url, directory / 'fabric-server-launch.jar')
+    mods = directory / 'mods'
+    mods.mkdir()
+    api = cache / 'modules-2/files-2.1/net.fabricmc.fabric-api/fabric-api/0.169.3+26.4'
+    shutil.copyfile(next(api.rglob('fabric-api-0.169.3+26.4.jar')), mods / 'fabric-api.jar')
+    if profile in ('cardboard', 'fixture'):
+        jar = harness.production_jar()
+        if hashlib.sha256(jar.read_bytes()).hexdigest() != os.environ['EXPECTED_SHA']:
+            raise AssertionError('Canonical Cardboard checksum mismatch')
+        shutil.copyfile(jar, mods / 'Cardboard.jar')
+    if profile == 'fixture':
+        client_mods = client / 'mods'
+        client_mods.mkdir(parents=True, exist_ok=True)
+        for folder in (client_mods, mods):
+            shutil.copyfile(FIXTURES / 'cardboard-port263-fixture-1.0.0.jar', folder / 'fixture.jar')
+        (directory / 'plugins').mkdir()
+        shutil.copyfile(FIXTURES / 'CardboardPort263Audit.jar', directory / 'plugins/CardboardPort263Audit.jar')
+    return 'fabric-server-launch.jar'
+
+
+def run(profile):
+    directory = ROOT / 'build/direct-client' / profile
+    console = directory / 'console-join.log'
+    client_log = directory / 'client.log'
+    launcher = provision(directory, profile)
+    server, output = harness.start(directory, 'join', shutil.which('java'), launcher)
+    try:
+        asyncio.run(asyncio.wait_for(ping(), 12))
+        with client_log.open('w') as stream:
+            subprocess.run(['xvfb-run', '-a', str(ROOT / 'gradlew'), '-p', str(CLIENT), 'runClient',
+                            '-PconnectionProfile=' + profile, '--no-daemon', '--max-workers=2'],
+                           cwd=ROOT, timeout=360, check=True, stdout=stream, stderr=subprocess.STDOUT)
+        client = client_log.read_text(errors='replace')
+        if client.count('DIRECT_JOIN ' + profile + ' round=') != 2 or 'DIRECT_CLIENT_PASS ' + profile not in client:
+            raise AssertionError(f'Client did not reconnect and complete both rounds on {profile}')
+        for line in client.splitlines():
+            if 'DIRECT_JOIN ' in line or 'DIRECT_CLIENT_PASS ' in line:
+                print(line, flush=True)
+        log = console.read_text(errors='replace')
+        if sum('DirectGuest' in line and 'logged in with entity id' in line for line in log.splitlines()) != 2:
+            raise AssertionError('Server did not observe both joins')
+        if profile == 'fixture':
+            for n in (1, 2):
+                if log.count(f'DIRECT_COMMAND DirectGuest round={n}') != 1:
+                    raise AssertionError(f'Missing or duplicate guest command in round {n}')
+    finally:
+        harness.stop(server, output)
+    harness.verify_console_log(console)
+    print('DIRECT_SERVER_PASS', profile, flush=True)
+
+
+if __name__ == '__main__':
+    for profile in PROFILES:
+        print('DIRECT_PROFILE', profile, flush=True)
+        try:
+            run(profile)
+        except Exception:
+            for log in (ROOT / 'build/direct-client' / profile).glob('*.log'):
+                print(log.name, '\n'.join(log.read_text(errors='replace').splitlines()[-80:]), flush=True)
+            raise

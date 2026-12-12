@@ -65,6 +65,7 @@ final class WinterPvPSmoke {
             if (gate.hits != 2 || gate.damages.size() != 1
                     || guest.getHealth() != health - 1 || guest.getHandle().getHealth() != health - 1)
                 throw new AssertionError("PvP events=" + gate.hits + "/" + gate.damages.size()
+                        + " mode=" + guest.getGameMode() + " loaded=" + guest.getHandle().connection.hasClientLoaded()
                         + " health=" + health + " -> " + guest.getHealth() + "/" + guest.getHandle().getHealth());
             var damage = gate.damages.getFirst();
             if (damage.getCause() != EntityDamageEvent.DamageCause.PROJECTILE
