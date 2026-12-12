@@ -299,8 +299,8 @@ public class CraftEventFactory {
         return !event.isCancelled();
     }
 
-    public static void callProjectileHitEvent(Entity entity, HitResult position) {
-        if (position.getType() == Type.MISS) return;
+    public static @Nullable ProjectileHitEvent callProjectileHitEvent(Entity entity, HitResult position) {
+        if (position.getType() == Type.MISS) return null;
 
         Block hitBlock = null;
         BlockFace hitFace = null;
@@ -319,11 +319,12 @@ public class CraftEventFactory {
         CraftEntity e = ((EntityBridge)entity).getBukkitEntity();
         if (!(e instanceof Projectile)) {
             BukkitLogger.getLogger().warning("Entity \"" + e.getHandle().getName().getString() + "\" is not an instance of Projectile! Can not fire ProjectileHitEvent!");
-            return;
+            return null;
         }
 
         ProjectileHitEvent event = new ProjectileHitEvent((Projectile) ((EntityBridge)entity).getBukkitEntity(), hitEntity, hitBlock, hitFace);
         Bukkit.getServer().getPluginManager().callEvent(event);
+        return event;
     }
 
     public static @Nullable AbstractContainerMenu callInventoryOpenEvent(ServerPlayer player, AbstractContainerMenu container) {

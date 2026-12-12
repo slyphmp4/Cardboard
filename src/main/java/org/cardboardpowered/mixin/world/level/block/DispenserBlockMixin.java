@@ -29,10 +29,14 @@ public abstract class DispenserBlockMixin implements DispenserBlockBridge {
     private ItemStack cardboard$dispense(Iterable<DispenseBehavior> chain, BlockSource source, ItemStack stack, Operation<ItemStack> original) {
         Direction face = source.state().getValue(DispenserBlock.FACING);
         var item = CraftItemStack.asBukkitCopy(stack.copyWithCount(1));
-        var event = new BlockDispenseEvent(CraftBlock.at(source.level(), source.pos()), item.clone(),
-            new Vector(face.getStepX(), face.getStepY(), face.getStepZ()));
+        var direction = new Vector(face.getStepX(), face.getStepY(), face.getStepZ());
+        var event = new BlockDispenseEvent(CraftBlock.at(source.level(), source.pos()), item.clone(), direction.clone());
         Bukkit.getPluginManager().callEvent(event);
         if (event.isCancelled()) return stack;
+        var velocity = event.getVelocity();
+        if (!velocity.equals(direction)) {
+            ((org.cardboardpowered.bridge.DispenseSourceBridge) (Object) source).cardboard$setVelocity(velocity);
+        }
         if (item.equals(event.getItem())) return original.call(chain, source, stack);
 
         // A plugin supplied the replacement. Do not consume the original slot as well.

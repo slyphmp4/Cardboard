@@ -30,6 +30,7 @@ public final class Port263Probe extends JavaPlugin {
             require(Bukkit.getBukkitVersion().startsWith("26.4"), "Wrong API version");
             World world = Bukkit.getWorlds().getFirst();
             var location = world.getSpawnLocation().add(0, 3, 0);
+            verifyWinter(world, location);
             Cushion cushion = world.spawn(location, Cushion.class);
             try {
                 cushion.setColor(DyeColor.PURPLE);
@@ -97,6 +98,80 @@ public final class Port263Probe extends JavaPlugin {
         } catch (Throwable failure) {
             fail(failure);
         }
+    }
+
+    private void verifyWinter(World world, org.bukkit.Location location) {
+        require(org.bukkit.Registry.MOB_EFFECT.get(NamespacedKey.minecraft("freezing")) == org.bukkit.potion.PotionEffectType.FREEZING,
+                "Freezing effect registry mismatch");
+        require(Bukkit.createBlockData("minecraft:brittle_ice").getMaterial() == Material.BRITTLE_ICE, "Missing brittle ice");
+        var item = new ItemStack(Material.ICE_BALL, 2);
+        require(ItemStack.deserializeBytes(item.serializeAsBytes()).equals(item), "Ice ball components did not round-trip");
+        var frostbite = world.spawn(location, org.bukkit.entity.Frostbite.class);
+        try {
+            require(frostbite.getType() == org.bukkit.entity.EntityType.FROSTBITE, "Wrong Frostbite wrapper");
+            var launched = frostbite.launchProjectile(org.bukkit.entity.IceBall.class);
+            try {
+                require(launched.getType() == org.bukkit.entity.EntityType.ICE_BALL, "Wrong ice ball wrapper");
+                require(frostbite.equals(launched.getShooter()), "Lost ice ball shooter");
+            } finally {
+                launched.remove();
+            }
+        } finally {
+            frostbite.remove();
+        }
+
+        var block = location.clone().add(0, 4, 0).getBlock();
+        var saved = block.getState();
+        class Dispenses implements org.bukkit.event.Listener {
+            int calls;
+            boolean cancel = true;
+            @org.bukkit.event.EventHandler
+            public void dispense(org.bukkit.event.block.BlockDispenseEvent event) {
+                if (!event.getBlock().equals(block)) return;
+                calls++;
+                event.setCancelled(cancel);
+                event.setVelocity(new org.bukkit.util.Vector(0, 1, 0));
+            }
+        }
+        var events = new Dispenses();
+        try {
+            block.setType(Material.JUKEBOX, false);
+            var box = (org.bukkit.block.Jukebox) block.getState();
+            box.getSnapshotInventory().setRecord(new ItemStack(Material.MUSIC_DISC_13));
+            require(box.getInventory().getRecord() == null, "Snapshot wrote directly to the live jukebox");
+            require(box.update(true, false), "Jukebox update failed");
+            require(box.getInventory().getRecord().getType() == Material.MUSIC_DISC_13, "Jukebox lost its record");
+            box.getInventory().setRecord(null);
+            require(box.getInventory().getRecord() == null, "Jukebox removal left an item behind");
+
+            block.setType(Material.DISPENSER, false);
+            var dispenser = (org.bukkit.block.Dispenser) block.getState();
+            var inventory = dispenser.getInventory();
+            inventory.setItem(0, item);
+            Bukkit.getPluginManager().registerEvents(events, this);
+            require(dispenser.dispense() && events.calls == 1, "Expected a single cancelled dispense event");
+            require(inventory.getItem(0).getAmount() == 2, "Cancelled dispense consumed an item");
+            require(world.getNearbyEntitiesByType(org.bukkit.entity.IceBall.class, block.getLocation(), 3).isEmpty(),
+                    "Cancelled dispense spawned an ice ball");
+            events.cancel = false;
+            require(dispenser.dispense() && events.calls == 2, "Expected a single successful dispense event");
+            require(inventory.getItem(0).getAmount() == 1, "Incorrect successful dispense count");
+            var balls = world.getNearbyEntitiesByType(org.bukkit.entity.IceBall.class, block.getLocation(), 3);
+            try {
+                require(balls.size() == 1, "Expected one dispensed ice ball");
+                var ball = balls.iterator().next();
+                require(ball.getShooter() instanceof org.bukkit.projectiles.BlockProjectileSource source
+                        && block.equals(source.getBlock()), "Missing dispenser shooter");
+                require(ball.getVelocity().getY() > 0.5, "Dispense velocity change was ignored");
+            } finally {
+                balls.forEach(org.bukkit.entity.Entity::remove);
+            }
+            inventory.clear();
+        } finally {
+            org.bukkit.event.HandlerList.unregisterAll(events);
+            saved.update(true, false);
+        }
+        getLogger().info("PORT_264_WINTER_OK");
     }
 
     private void fail(Throwable failure) {

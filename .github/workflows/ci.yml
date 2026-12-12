@@ -289,11 +289,9 @@ jobs:
           java tools/ci/CheckAccessWidener.java "$mc"
           java tools/ci/CheckMixinTargets.java "$mc"
 
-      - name: Report test failures and check iCommon compatibility
+      - name: Report test failures
         if: failure()
         run: |
-          mc="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/fabric-loom/26.4/minecraft-merged.jar"
-          javap -p -classpath "$mc" net.minecraft.world.level.chunk.Strategy net.minecraft.world.level.LevelReader net.minecraft.world.level.chunk.LevelChunk net.minecraft.world.level.Level net.minecraft.core.Holder net.minecraft.world.level.block.Block | grep -E 'getBiome|NoiseBiome|IdMap|Strategy|[Rr]egistr|Level\(|dimensionType|boolean is\(' || true
           for f in build/test-results/test/TEST-*.xml; do grep -A2 '<failure ' "$f" | head -10 || true; done
 
       - name: Upload Cardboard JAR

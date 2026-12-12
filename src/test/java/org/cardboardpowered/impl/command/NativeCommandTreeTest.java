@@ -40,6 +40,16 @@ final class NativeCommandTreeTest {
         assertEquals(7, dispatcher.execute("probe example", new Object()));
         assertEquals(7, value.get());
         assertEquals("example", dispatcher.getCompletionSuggestions(dispatcher.parse("probe ex", new Object())).get().getList().getFirst().getText());
+        // 26.4 rebuilds arguments for both the parse and suggestion trees.
+        var downstream = new CommandDispatcher<Object>();
+        var generic = RequiredArgumentBuilder.<Object, String>argument("word", nativeType)
+                .executes(copied.getChild("word").getCommand()).build();
+        var restored = NativeCommandTree.inheritParser(copied.getChild("word"), generic);
+        downstream.getRoot().addChild(restored);
+        assertSame(nativeType, ((ArgumentCommandNode<?, ?>) restored).getType());
+        value.set(0);
+        assertEquals(7, downstream.execute("rebuilt", new Object()));
+        assertEquals(7, value.get());
         // Copying a native view again must not discard its API converter.
         var again = new CommandDispatcher<Object>(); again.getRoot().addChild(NativeCommandTree.copy(copied));
         value.set(0); assertEquals(7, again.execute("probe again", new Object())); assertEquals(5, value.get());

@@ -6,8 +6,8 @@ version = '1.0.0'
 group = 'org.cardboardpowered.test'
 base { archivesName = 'cardboard-port263-fixture' }
 repositories {
-    mavenCentral()
     maven { url = 'https://repo.papermc.io/repository/maven-public/' }
+    mavenCentral()
 }
 sourceSets {
     probePlugin {

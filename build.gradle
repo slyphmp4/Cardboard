@@ -365,7 +365,7 @@ jar {
 def iCommonBase = file('libs/iCommon-Fabric-26.2.jar')
 def compileICommonWorld = tasks.register('compileICommonWorld', JavaCompile) {
     source = fileTree('tools/icommon-26.4/src') { include '**/*.java' }
-    classpath = sourceSets.main.compileClasspath
+    classpath = sourceSets.main.compileClasspath + sourceSets.main.output.classesDirs
     destinationDirectory = layout.buildDirectory.dir('classes/icommonWorld')
     options.release = 25
     options.compilerArgs.add('-proc:none')

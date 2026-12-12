@@ -67,6 +67,15 @@ public final class NativeCommandTree {
         return copy;
     }
 
+    // Minecraft copies a node for each downstream tree. Retain the converted predicate and
+    // native argument for command signing, and restore only the per-registration API parser.
+    public static <S> CommandNode<S> inheritParser(CommandNode<?> original, CommandNode<S> converted) {
+        if (original instanceof NativeArgumentNode<?, ?> api && converted instanceof ArgumentCommandNode<S, ?> argument) {
+            return new NativeArgumentNode<>(argument, api.apiType);
+        }
+        return converted;
+    }
+
     private interface RedirectTarget<S> { void setRedirect(CommandNode<S> target); }
 
     private static final class NativeLiteralNode<S> extends LiteralCommandNode<S> implements RedirectTarget<S> {
@@ -88,12 +97,24 @@ public final class NativeCommandTree {
                     original.getCommand(), original.getRequirement(), null, original.getRedirectModifier(), original.isFork(), suggestions(original));
             this.apiType = pureType(original);
         }
+        NativeArgumentNode(ArgumentCommandNode<S, T> converted, ArgumentType<?> apiType) {
+            super(converted.getName(), converted.getType(), converted.getCommand(), converted.getRequirement(),
+                    null, converted.getRedirectModifier(), converted.isFork(), converted.getCustomSuggestions());
+            this.redirect = converted.getRedirect();
+            this.apiType = apiType;
+        }
         @Override public CommandNode<S> getRedirect() { return this.redirect; }
         @Override public void setRedirect(CommandNode<S> target) { this.redirect = target; }
         @SuppressWarnings("unchecked")
         @Override public void parse(StringReader reader, CommandContextBuilder<S> builder) throws CommandSyntaxException {
             int start = reader.getCursor();
-            Object result = this.apiType.parse(reader, builder.getSource());
+            Object source = builder.getSource();
+            if (source instanceof net.minecraft.server.permissions.PermissionSetSupplier supplier
+                    && this.apiType instanceof CustomArgumentType<?, ?>) {
+                var stack = org.cardboardpowered.bridge.commands.CommandContextBridge.source(supplier);
+                if (stack != null) source = stack;
+            }
+            Object result = this.apiType.parse(reader, source);
             var parsed = new ParsedArgument<S, Object>(start, reader.getCursor(), result);
             builder.withArgument(this.getName(), parsed);
             builder.withNode(this, parsed.getRange());
