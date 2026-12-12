@@ -6,6 +6,9 @@ group = 'org.cardboardpowered'
 version = '1.0.0'
 
 repositories {
+    if (System.getenv('GITHUB_ACTIONS') == 'true') {
+        maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
+    }
     mavenCentral()
     maven { url = 'https://repo.papermc.io/repository/maven-public/' }
 }

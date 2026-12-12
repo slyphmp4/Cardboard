@@ -236,7 +236,14 @@ def probe(directory, rcon, command):
     values = json.loads(result.read_text())
     (directory / f'probe-{command}.json').write_text(json.dumps(values, indent=2))
     if not values or any(value != 'PASS' for value in values.values()):
-        raise AssertionError(values)
+        failures = {name: result for name, result in values.items() if result != 'PASS'}
+        latest = directory / 'logs/latest.log'
+        if latest.is_file():
+            lines = latest.read_text(encoding='utf-8', errors='replace').splitlines()
+            for index, line in enumerate(lines):
+                if 'PORT263_AUDIT_FAIL ' in line:
+                    print('\n'.join(lines[index:index + 12]), flush=True)
+        raise AssertionError(f'API {command}: {len(failures)} failures in {len(values)} checks: {failures}')
     if 'PORT263_AUDIT running=false' not in rcon.command('port263audit status'):
         raise AssertionError('Plugin command disappeared after the probe/data reload')
     print(f'API {command}: {len(values)} PASS', flush=True)

@@ -106,6 +106,12 @@ public final class Port263Probe extends JavaPlugin {
         require(Bukkit.createBlockData("minecraft:brittle_ice").getMaterial() == Material.BRITTLE_ICE, "Missing brittle ice");
         var item = new ItemStack(Material.ICE_BALL, 2);
         require(ItemStack.deserializeBytes(item.serializeAsBytes()).equals(item), "Ice ball components did not round-trip");
+        var direct = world.spawn(location, org.bukkit.entity.IceBall.class);
+        try {
+            require(direct.getType() == org.bukkit.entity.EntityType.ICE_BALL, "Wrong direct ice ball wrapper");
+        } finally {
+            direct.remove();
+        }
         var frostbite = world.spawn(location, org.bukkit.entity.Frostbite.class);
         try {
             require(frostbite.getType() == org.bukkit.entity.EntityType.FROSTBITE, "Wrong Frostbite wrapper");

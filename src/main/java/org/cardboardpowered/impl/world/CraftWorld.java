@@ -1781,6 +1781,8 @@ private final Map<ChunkPos, Set<Plugin>> pluginChunkTickets = new java.util.Hash
 
 	public <T extends Entity> T spawn(Location location, Class<T> clazz, Consumer<T> function, SpawnReason reason) throws IllegalArgumentException {
 		net.minecraft.world.entity.Entity entity = (Display.class.isAssignableFrom(clazz) || org.bukkit.entity.Cushion.class.isAssignableFrom(clazz)
+                || org.bukkit.entity.Frostbite.class.isAssignableFrom(clazz)
+                || org.bukkit.entity.IceBall.class.isAssignableFrom(clazz)
                 || org.bukkit.entity.boat.PoplarBoat.class.isAssignableFrom(clazz)
                 || org.bukkit.entity.boat.PoplarChestBoat.class.isAssignableFrom(clazz))
 				? super.createEntity(location, clazz, true)

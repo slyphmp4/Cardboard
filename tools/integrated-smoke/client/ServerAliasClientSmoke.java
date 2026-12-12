@@ -35,7 +35,9 @@ final class ServerAliasClientSmoke {
             state.pending.join(); state.pending = null;
         }
         if (client.player == null) return false;
-        var root = client.player.connection.getCommands().getRoot();
+        var connection = client.player.connection;
+        var root = connection.commandSuggestions().parse("", connection.getSuggestionsProvider())
+                .parseResults().getContext().getRootNode();
         if (state.phase == 0 && root.getChild(FIRST) != null) {
             state.pending = CompletableFuture.runAsync(() -> state.install(SECOND), state.server);
             state.phase = 1;

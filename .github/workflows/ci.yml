@@ -316,13 +316,6 @@ jobs:
         run: |
           for f in build/test-results/test/TEST-*.xml; do grep -A2 '<failure ' "$f" | head -10 || true; done
 
-      - name: Inspect client command tree interface
-        if: always()
-        run: |
-          mc="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/fabric-loom/26.4/minecraft-merged.jar"
-          javap -p -classpath "$mc" net.minecraft.client.multiplayer.{ClientCommonPacketListenerImpl,ClientSuggestionContext,ClientLevel,CommonListenerCookie} net.minecraft.client.Minecraft net.minecraft.commands.{CommandBox,SuggestionBox,SuggestionBox\$Result} | grep -Ei 'ommand|uggestion|ootNode|^public (abstract |final )?class' || true
-          javap -c -p -classpath "$mc" net.minecraft.client.multiplayer.ClientPacketListener | grep -iE 'SuggestionBox|CommandBox' | head -30 || true
-
       - name: Hash canonical Cardboard JAR
         id: checksum
         run: |

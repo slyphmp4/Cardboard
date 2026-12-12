@@ -48,18 +48,19 @@ final class BrigadierClientSmoke {
                 state.pending.join(); state.pending = null;
             }
             if (client.player == null) return false;
-            var root = client.player.connection.getCommands().getRoot().getChild(LABEL);
+            var connection = client.player.connection;
+            var root = connection.commandSuggestions().parse("", connection.getSuggestionsProvider())
+                    .parseResults().getContext().getRootNode().getChild(LABEL);
             if (root == null) return false;
             if (state.phase == 0 || state.phase == 2) {
                 if (state.phase == 2) {
                     if (root == state.firstClientNode) return false;
                     require(Integer.parseInt(state.snapshot().get("generation")) > state.initialGeneration, "Native reload did not re-register plugin commands");
                 }
-                state.factories = assertNativeTypes(root, client.player.connection.getSuggestionsProvider());
+                state.factories = assertNativeTypes(root, connection.getSuggestionsProvider());
                 if (state.phase == 0) state.firstClientNode = root;
                 String input = LABEL + " converted 0011";
-                var dispatcher = client.player.connection.getCommands();
-                state.suggestions = dispatcher.getCompletionSuggestions(dispatcher.parse(input, client.player.connection.getSuggestionsProvider()));
+                state.suggestions = connection.commandSuggestions().parse(input, connection.getSuggestionsProvider()).computeSuggestions();
                 client.player.connection.sendCommand(LABEL + " uuid " + state.owner);
                 client.player.connection.sendCommand(LABEL + " converted " + state.owner);
                 client.player.connection.sendCommand(LABEL + " selector @s");
