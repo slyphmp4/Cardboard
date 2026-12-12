@@ -71,6 +71,21 @@ final class NativeCommandTreeTest {
         assertSame(dispatcher.getRoot(), NativeCommandTree.copy(rootRedirect).getRedirect());
     }
 
+    @Test void rebuildPreservesSharedTargetsAndRebindsRunToTheNewRoot() throws Exception {
+        var before = new CommandDispatcher<Integer>();
+        var execute = before.register(LiteralArgumentBuilder.<Integer>literal("execute")
+                .then(LiteralArgumentBuilder.<Integer>literal("run").redirect(before.getRoot())));
+        before.register(LiteralArgumentBuilder.<Integer>literal("alias").redirect(execute));
+        var after = new CommandDispatcher<Integer>();
+        var graph = new NativeCommandTree.Rebuild<>(before.getRoot(), after.getRoot());
+        after.getRoot().addChild(graph.copy(before.getRoot().getChild("alias")));
+        after.getRoot().addChild(graph.copy(execute));
+        after.register(LiteralArgumentBuilder.<Integer>literal("plugin").executes(c -> 42));
+        assertSame(after.getRoot().getChild("execute"), after.getRoot().getChild("alias").getRedirect());
+        assertSame(before.getRoot(), execute.getChild("run").getRedirect());
+        assertEquals(42, after.execute("alias run plugin", 0));
+    }
+
     @Test void invalidCustomNativeTypesFailWithoutRecursionOverflow() {
         var cyclic = new CustomArgumentType<String, String>() {
             @Override public String parse(StringReader reader) { return reader.readUnquotedString(); }

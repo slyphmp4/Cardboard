@@ -70,6 +70,9 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
         var key = new NamespacedKey("cardboard_port263_fixture", "probe");
         var location = world.getSpawnLocation().add(5, 2, 5);
         var block = location.getBlock();
+        var barrel = location.clone().add(0, 6, 0).getBlock();
+        var jukebox = location.clone().add(0, 7, 0).getBlock();
+        var marker = new NamespacedKey(this, "winter");
         // Keep the biome in a different, already-saved chunk: unrelated fixture
         // block/entity writes must not accidentally make its persistence pass.
         var biomeLocation = world.getSpawnLocation().add(256, 0, 256);
@@ -93,7 +96,23 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
             var stack = (ItemStack) craft.getMethod("asBukkitCopy", Class.forName("net.minecraft.world.item.ItemStack"))
                     .invoke(null, fixture.getMethod("createMarkedStack").invoke(null));
             Files.write(getDataFolder().toPath().resolve("persist-item.nbt"), stack.serializeAsBytes());
-            Files.writeString(state, new GsonBuilder().create().toJson(Map.of("uuid", entity.getUniqueId().toString(), "previous", previous,
+            require(barrel.isEmpty() && jukebox.isEmpty(), "Persistence fixture needs two empty blocks");
+            barrel.setType(Material.BARREL, false);
+            var ice = new ItemStack(Material.ICE_BALL, 3);
+            var meta = ice.getItemMeta();
+            meta.getPersistentDataContainer().set(marker, org.bukkit.persistence.PersistentDataType.INTEGER, 264);
+            ice.setItemMeta(meta);
+            ((org.bukkit.block.Barrel) barrel.getState()).getInventory().setItem(4, ice);
+            jukebox.setType(Material.JUKEBOX, false);
+            ((org.bukkit.block.Jukebox) jukebox.getState()).getInventory().setRecord(new ItemStack(Material.MUSIC_DISC_13));
+            var frost = world.spawn(location.clone().add(0.5, 3, 0.5), org.bukkit.entity.Frostbite.class);
+            frost.setAI(false);
+            frost.setGravity(false);
+            frost.setInvulnerable(true);
+            frost.setRemoveWhenFarAway(false);
+            frost.setPersistent(true);
+            frost.getPersistentDataContainer().set(marker, org.bukkit.persistence.PersistentDataType.INTEGER, 264);
+            Files.writeString(state, new GsonBuilder().create().toJson(Map.of("uuid", entity.getUniqueId().toString(), "frost", frost.getUniqueId().toString(), "previous", previous,
                     "previousBiome", previousBiome.getKey().toString(), "changedBiome", changedBiome.getKey().toString())));
             world.save();
         } else {
@@ -109,6 +128,19 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
             require(Class.forName("org.cardboardpowered.test.Port263Fixture")
                     .getMethod("readMarker", Class.forName("net.minecraft.world.item.ItemStack")).invoke(null, restored).equals(1729),
                     "Saved custom component did not survive restart");
+            var frost = Bukkit.getEntity(java.util.UUID.fromString(values.get("frost").getAsString()));
+            require(frost instanceof org.bukkit.entity.Frostbite && frost.isValid()
+                    && Integer.valueOf(264).equals(frost.getPersistentDataContainer().get(marker, org.bukkit.persistence.PersistentDataType.INTEGER)),
+                    "Saved Frostbite, its wrapper or plugin data did not survive restart");
+            var ice = ((org.bukkit.block.Barrel) barrel.getState()).getInventory().getItem(4);
+            require(ice != null && ice.getType() == Material.ICE_BALL && ice.getAmount() == 3
+                    && Integer.valueOf(264).equals(ice.getItemMeta().getPersistentDataContainer().get(marker, org.bukkit.persistence.PersistentDataType.INTEGER)),
+                    "Saved ice balls lost their count or plugin data");
+            var disc = ((org.bukkit.block.Jukebox) jukebox.getState()).getInventory().getRecord();
+            require(disc != null && disc.getType() == Material.MUSIC_DISC_13, "Jukebox record did not persist");
+            frost.remove();
+            jukebox.setType(Material.AIR, false);
+            barrel.setType(Material.AIR, false);
             entity.remove();
             block.setBlockData(Bukkit.createBlockData(values.get("previous").getAsString()), false);
             world.setBiome(biomeLocation, Registry.BIOME.get(NamespacedKey.fromString(values.get("previousBiome").getAsString())));

@@ -249,7 +249,7 @@ dependencies {
     include(implementation('net.fabricmc:mapping-io:0.9.1'))
 
     // Fabric Permissions API.
-    include(implementation('me.lucko:fabric-permissions-api:0.7.0'))
+    include(implementation('me.lucko:fabric-permissions-api:0.7.2'))
     
     // Configurate
     include(implementation('org.spongepowered:configurate-core:4.2.0'))

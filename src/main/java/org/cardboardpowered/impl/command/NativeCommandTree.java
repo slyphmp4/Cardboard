@@ -46,6 +46,19 @@ public final class NativeCommandTree {
         return (LiteralCommandNode<S>) copyNode(root, new IdentityHashMap<>());
     }
 
+    /** One identity map per rebuild, including redirects between top-level commands. */
+    public static final class Rebuild<S> {
+        private final IdentityHashMap<CommandNode<S>, CommandNode<S>> copies = new IdentityHashMap<>();
+
+        public Rebuild(RootCommandNode<S> source, RootCommandNode<S> target) {
+            copies.put(source, target);
+        }
+
+        public CommandNode<S> copy(CommandNode<S> node) {
+            return copyNode(node, copies);
+        }
+    }
+
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static <S> CommandNode<S> copyNode(CommandNode<S> node, IdentityHashMap<CommandNode<S>, CommandNode<S>> copies) {
         var existing = copies.get(node);
@@ -56,7 +69,13 @@ public final class NativeCommandTree {
         if (node instanceof LiteralCommandNode<S> literal) {
             copy = new NativeLiteralNode<>(literal);
         } else if (node instanceof ArgumentCommandNode<S, ?> argument) {
-            copy = new NativeArgumentNode(argument);
+            if (argument instanceof NativeArgumentNode<?, ?> || argument.getType() instanceof CustomArgumentType<?, ?>
+                    || argument.getType() instanceof io.papermc.paper.command.brigadier.argument.VanillaArgumentProviderImpl.NativeWrapperArgumentType<?, ?>) {
+                copy = new NativeArgumentNode(argument);
+            } else {
+                // Vanilla arguments must keep their own parsing context in both command boxes.
+                copy = new PlainArgumentNode<>(argument);
+            }
         } else throw new IllegalArgumentException("Unsupported command node: " + node.getClass().getName());
         // Cache before following edges: children and redirects can point back to this node.
         copies.put(node, copy);
@@ -83,6 +102,16 @@ public final class NativeCommandTree {
         NativeLiteralNode(LiteralCommandNode<S> original) {
             super(original.getLiteral(), original.getCommand(), original.getRequirement(), null,
                     original.getRedirectModifier(), original.isFork());
+        }
+        @Override public CommandNode<S> getRedirect() { return this.redirect; }
+        @Override public void setRedirect(CommandNode<S> target) { this.redirect = target; }
+    }
+
+    private static final class PlainArgumentNode<S, T> extends ArgumentCommandNode<S, T> implements RedirectTarget<S> {
+        private CommandNode<S> redirect;
+        PlainArgumentNode(ArgumentCommandNode<S, T> node) {
+            super(node.getName(), node.getType(), node.getCommand(), node.getRequirement(), null,
+                    node.getRedirectModifier(), node.isFork(), node.getCustomSuggestions());
         }
         @Override public CommandNode<S> getRedirect() { return this.redirect; }
         @Override public void setRedirect(CommandNode<S> target) { this.redirect = target; }

@@ -553,13 +553,15 @@ public class CraftServer extends CardboardAbstractServer implements Server {
     private void syncCommands() {
         // Register everything before Minecraft snapshots the parse and suggestion trees.
         Commands dispatcher = new Commands(target -> {
-            for (var node : CommandsBridge.dispatcher(this.vanillaCommandManager).getRoot().getChildren()) {
-                if (!commandMap.getKnownCommands().containsKey(node.getName())) target.getRoot().addChild(node);
+            var source = CommandsBridge.dispatcher(this.vanillaCommandManager).getRoot();
+            var graph = new org.cardboardpowered.impl.command.NativeCommandTree.Rebuild<>(source, target.getRoot());
+            for (var node : source.getChildren()) {
+                if (!commandMap.getKnownCommands().containsKey(node.getName())) target.getRoot().addChild(graph.copy(node));
             }
             for (Map.Entry<String, Command> entry : commandMap.getKnownCommands().entrySet()) {
                 String label = entry.getKey();
                 if (entry.getValue() instanceof MinecraftCommandWrapper wrapper) {
-                    var node = (LiteralCommandNode<CommandSourceStack>) wrapper.vanillaCommand;
+                    var node = (LiteralCommandNode<CommandSourceStack>) graph.copy((CommandNode<CommandSourceStack>) wrapper.vanillaCommand);
                     if (!node.getLiteral().equals(label)) {
                         var alias = new LiteralCommandNode<>(label, node.getCommand(), node.getRequirement(),
                                 node.getRedirect(), node.getRedirectModifier(), node.isFork());
