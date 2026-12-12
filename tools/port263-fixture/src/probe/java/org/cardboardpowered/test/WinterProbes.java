@@ -18,6 +18,8 @@ import org.bukkit.entity.Zombie;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.BlockFadeEvent;
+import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityPotionEffectEvent;
@@ -111,6 +113,8 @@ final class WinterProbes {
 
     static void verifyNative(World world, Plugin plugin, BiConsumer<String, WorldRayTraceProbes.Checked> check) {
         var pos = position(world);
+        check.accept("jukebox-native-playlist-and-disc-conservation", () -> verifyPlaylist(world, pos));
+        check.accept("brittle-ice-step-fade-cancellation", () -> verifyCracking(world, pos, plugin));
         check.accept("freeze-lock-native-growth-and-clear", () -> {
             try (var scene = new Scene(plugin, pos)) {
                 var pig = scene.pig;
@@ -170,6 +174,95 @@ final class WinterProbes {
                 mob.remove();
             }
         });
+    }
+
+    private static void verifyPlaylist(World world, Location pos) throws Exception {
+        var base = pos.clone().add(0, 0, -3).getBlock();
+        var top = base.getRelative(org.bukkit.block.BlockFace.UP);
+        var oldBase = base.getState();
+        var oldTop = top.getState();
+        var next = fixture().getMethod("playNext", Object.class, int.class, int.class, int.class);
+        var level = world.getClass().getMethod("getHandle").invoke(world);
+        var a = org.bukkit.Material.MUSIC_DISC_13;
+        var b = org.bukkit.Material.MUSIC_DISC_CAT;
+        var other = org.bukkit.Material.DIRT;
+        try {
+            base.setType(org.bukkit.Material.JUKEBOX, false);
+            top.setType(org.bukkit.Material.CHEST, false);
+            var box = ((org.bukkit.block.Jukebox) base.getState()).getInventory();
+            var chest = ((org.bukkit.block.Chest) top.getState()).getBlockInventory();
+            chest.setItem(1, new org.bukkit.inventory.ItemStack(other, 7));
+            chest.setItem(6, new org.bukkit.inventory.ItemStack(b));
+            box.setRecord(new org.bukkit.inventory.ItemStack(a));
+            for (int round = 0; round < 2; round++) {
+                next.invoke(null, level, base.getX(), base.getY(), base.getZ());
+                var playing = round == 0 ? b : a;
+                var stored = round == 0 ? a : b;
+                require(box.getRecord() != null && box.getRecord().getType() == playing,
+                        "Wrong record after playlist transition " + round);
+                int storedCount = 0;
+                for (var item : chest.getContents()) {
+                    if (item == null || item.getType().isAir()) continue;
+                    if (item.getType() == stored) storedCount += item.getAmount();
+                    else require(item.getType() == other, "Unexpected or duplicated disc " + item);
+                }
+                require(storedCount == 1 && chest.getItem(1).getType() == other && chest.getItem(1).getAmount() == 7,
+                        "Playlist lost a disc or consumed an unrelated stack");
+                require(world.getNearbyEntitiesByType(org.bukkit.entity.Item.class, base.getLocation(), 2).isEmpty(),
+                        "Playlist ejected an item during automatic exchange");
+            }
+            chest.clear();
+            box.setRecord(null);
+        } finally {
+            oldTop.update(true, false);
+            oldBase.update(true, false);
+        }
+    }
+
+    private static void verifyCracking(World world, Location pos, Plugin plugin) throws Exception {
+        var step = fixture().getMethod("step", Object.class, int.class, int.class, int.class);
+        var pig = world.spawn(pos, Pig.class);
+        var frost = world.spawn(pos, Frostbite.class);
+        class Gate implements Listener {
+            int phase;
+            org.bukkit.block.Block block;
+            final List<String> calls = new ArrayList<>();
+            @EventHandler public void change(EntityChangeBlockEvent event) {
+                if (!block.equals(event.getBlock())) return;
+                calls.add(pig.equals(event.getEntity()) ? "pig" : "other");
+                if (phase == 1) event.setCancelled(true);
+            }
+            @EventHandler public void fade(BlockFadeEvent event) {
+                if (!block.equals(event.getBlock())) return;
+                calls.add("fade");
+                if (phase == 2 || phase == 4) event.setCancelled(true);
+            }
+        }
+        var gate = new Gate();
+        var expected = List.of(List.of(), List.of("pig"), List.of("pig", "fade"), List.of("pig", "fade"),
+                List.of("fade"), List.of("fade"));
+        int[] ages = {0, 0, 0, 1, 3, -1};
+        Bukkit.getPluginManager().registerEvents(gate, plugin);
+        try {
+            for (; gate.phase < ages.length; gate.phase++) {
+                int phase = gate.phase;
+                gate.calls.clear();
+                var block = gate.block = pos.clone().add(phase - 3, -1, 3).getBlock();
+                var saved = block.getState();
+                try {
+                    block.setBlockData(Bukkit.createBlockData("minecraft:brittle_ice[age=" + (phase >= 4 ? 3 : 0) + "]"), false);
+                    int age = (int) step.invoke(null, handle(phase == 0 ? frost : pig), block.getX(), block.getY(), block.getZ());
+                    require(age == ages[phase] && gate.calls.equals(expected.get(phase)),
+                            "Brittle ice phase " + phase + " got age=" + age + " events=" + gate.calls);
+                } finally {
+                    saved.update(true, false);
+                }
+            }
+        } finally {
+            HandlerList.unregisterAll(gate);
+            frost.remove();
+            pig.remove();
+        }
     }
 
     private static Entity convert(Plugin plugin, Entity original, boolean freezing) throws Exception {

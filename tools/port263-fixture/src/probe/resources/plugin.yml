@@ -3,6 +3,9 @@ version: 1.0.0
 main: org.cardboardpowered.test.Port263AuditPlugin
 api-version: '26.4'
 commands:
+  cbpermprobe:
+    description: Exercise the guest permission transition on a disposable server
+    permission: port263audit.switched
   cbjoinprobe:
     description: Confirm a non-operator joined the disposable test server
     permission: port263audit.guest
@@ -10,6 +13,8 @@ commands:
     description: Exercise public API contracts on a disposable 26.4 world
     permission: port263audit.run
 permissions:
+  port263audit.switched:
+    default: false
   port263audit.guest:
     default: true
   port263audit.run:

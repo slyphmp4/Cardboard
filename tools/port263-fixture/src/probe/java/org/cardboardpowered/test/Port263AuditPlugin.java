@@ -28,6 +28,18 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
     private int anchorX, anchorZ;
     private int reloadEvents;
     private final TickSampler timings = new TickSampler();
+    private org.bukkit.permissions.PermissionAttachment grant;
+    private java.util.UUID directGuest;
+    private int deniedAttempts;
+    private int permittedCalls;
+
+    @org.bukkit.event.EventHandler
+    public void observeDeniedCommand(org.bukkit.event.player.PlayerCommandPreprocessEvent event) {
+        if (event.getPlayer().getName().equals("DirectGuest") && event.getMessage().startsWith("/cbpermprobe denied ")) {
+            deniedAttempts++;
+            getLogger().info("DIRECT_ATTEMPT " + event.getMessage());
+        }
+    }
 
     @Override
     public void onEnable() {
@@ -60,12 +72,42 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (command.getName().equals("cbpermprobe")) {
+            require(args.length == 2 && args[0].equals("allowed") && grant != null
+                    && sender.hasPermission("port263audit.switched"), "Unauthorised guest command executed");
+            var player = (org.bukkit.entity.Player) sender;
+            require(player.getUniqueId().equals(directGuest) && Integer.parseInt(args[1]) == ++permittedCalls,
+                    "Unexpected permitted invocation");
+            player.removeAttachment(grant);
+            grant = null;
+            require(!player.hasPermission("port263audit.switched"), "Guest retained revoked permission");
+            player.updateCommands();
+            getLogger().info("DIRECT_PERMITTED " + player.getName() + " round=" + args[1]);
+            return true;
+        }
         if (command.getName().equals("cbjoinprobe")) {
             require(sender instanceof org.bukkit.entity.Player && !sender.isOp() && !sender.hasPermission("port263audit.run"),
                     "Expected the original non-op player");
             require(args.length == 2 && args[0].equals("ready") && args[1].matches("[12]"), "Unexpected round");
             var key = new NamespacedKey("cardboard_port263_fixture", "probe");
             require(Registry.ENTITY_TYPE.get(key) != null && Registry.BLOCK.get(key) != null, "Missing mod registrations");
+            var player = (org.bukkit.entity.Player) sender;
+            int round = Integer.parseInt(args[1]);
+            require(grant == null && !player.hasPermission("port263audit.switched")
+                    && deniedAttempts == round && permittedCalls == round - 1, "Wrong command permissions or attempt count");
+            var marker = new NamespacedKey(this, "guest");
+            var data = player.getPersistentDataContainer();
+            var integer = org.bukkit.persistence.PersistentDataType.INTEGER;
+            if (round == 1) {
+                directGuest = player.getUniqueId();
+                data.set(marker, integer, 264);
+            } else {
+                require(player.getUniqueId().equals(directGuest) && Integer.valueOf(264).equals(data.get(marker, integer)),
+                        "Lost guest identity or PDC during reconnect");
+            }
+            grant = player.addAttachment(this, "port263audit.switched", true);
+            require(player.hasPermission("port263audit.switched"), "Grant was ignored");
+            player.updateCommands();
             getLogger().info("DIRECT_COMMAND " + sender.getName() + " round=" + args[1]);
             return true;
         }
@@ -92,6 +134,29 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
         }
         sender.sendMessage("PORT263_AUDIT running=" + running + " results=" + results);
         return true;
+    }
+
+    private void verifyUpgradedBiomes(World world, org.bukkit.Location origin, String changed) throws Exception {
+        var control = Files.readAllLines(getDataFolder().toPath().resolve("fabric-biomes.txt"));
+        int x = origin.getBlockX(), y = origin.getBlockY(), z = origin.getBlockZ();
+        require(control.size() == 1 + 13 * 13 * 13 && control.getFirst().equals(x + "," + y + "," + z),
+                "Mismatched native control area");
+        int index = 1, preserved = 0;
+        for (int dy = -6; dy <= 6; dy++) {
+            for (int dz = -6; dz <= 6; dz++) {
+                for (int dx = -6; dx <= 6; dx++) {
+                    var point = origin.clone().add(dx, dy, dz);
+                    var expected = control.get(index++);
+                    var stored = storedBiome(world, point);
+                    var api = world.getBiome(point).getKey().toString();
+                    require(expected.equals(stored) && expected.equals(api),
+                            "Biome mismatch at " + point + " Fabric=" + expected + " stored=" + stored + " Bukkit=" + api);
+                    if (expected.equals(changed)) preserved++;
+                }
+            }
+        }
+        require(preserved > 0, "Original 26.3 biome cell disappeared in native 26.4 control: " + changed);
+        getLogger().info("UPGRADE_BIOMES_PASS count=2197 preserved=" + preserved);
     }
 
     private void verifyNewTerrain(World world) {
@@ -159,8 +224,12 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
             world.save();
         } else {
             var values = new com.google.gson.Gson().fromJson(Files.readString(state), com.google.gson.JsonObject.class);
-            require(storedBiome(world, biomeLocation).equals(values.get("changedBiome").getAsString()), "Stored biome did not survive restart");
-            require(world.getBiome(biomeLocation).getKey().toString().equals(values.get("changedBiome").getAsString()), "Location biome getter disagrees after restart");
+            if (upgrade) {
+                verifyUpgradedBiomes(world, biomeLocation, values.get("changedBiome").getAsString());
+            } else {
+                require(storedBiome(world, biomeLocation).equals(values.get("changedBiome").getAsString()), "Stored biome did not survive restart");
+                require(world.getBiome(biomeLocation).getKey().toString().equals(values.get("changedBiome").getAsString()), "Location biome getter disagrees after restart");
+            }
             require(block.getType().getKey().equals(key), "Saved mod block did not survive restart");
             var entity = Bukkit.getEntity(java.util.UUID.fromString(values.get("uuid").getAsString()));
             require(entity != null && entity.isValid() && entity.getType().getKey().equals(key), "Saved mod entity did not survive restart");

@@ -44,20 +44,35 @@ def main():
     exercise(snapshot, previous, 'source-263', ['persist'])
     hashes = fingerprint(snapshot)
 
+    restored = RUN / 'restored'
+    shutil.copytree(snapshot, restored)
+    if fingerprint(restored) != hashes:
+        raise AssertionError('Incomplete rollback copy')
+    exercise(restored, previous, 'rollback-263', ['verify-persist'])
+
     # Carry over only save data. Install the matching Fabric mods and plugins
     # for the new version without ever starting the original server directory again.
     upgraded = RUN / 'upgraded'
     target = current.prepare(upgraded, 'stock')
     for relative in ('audit-world', 'plugins/CardboardPort263Audit'):
         shutil.copytree(snapshot / relative, upgraded / relative)
+    # The 26.3 file stores quart biomes. Measure the actual native 26.4
+    # expansion on a second identical copy before comparing the Bukkit view.
+    control = RUN / 'fabric-control'
+    shutil.copytree(upgraded, control, ignore=shutil.ignore_patterns('Cardboard.jar', 'plugins'))
+    (control / 'capture-biomes').touch()
+    process, output = current.start(control, 'fabric', JAVA)
+    try:
+        sample = control / 'fabric-biomes.txt'
+        current.wait_until(sample.exists, 60, 'Missing native biome control')
+    finally:
+        current.stop(process, output)
+    current.verify_console_log(control / 'console-fabric.log')
+    values = sample.read_text().splitlines()
+    print('FABRIC_UPGRADE_BIOMES', values[0], {v: values.count(v) for v in set(values[1:])}, flush=True)
+    shutil.copyfile(sample, upgraded / 'plugins/CardboardPort263Audit/fabric-biomes.txt')
     exercise(upgraded, target, 'upgrade-264', ['verify-263', 'persist'])
     exercise(upgraded, target, 'restart-264', ['verify-persist'])
-
-    restored = RUN / 'restored'
-    shutil.copytree(snapshot, restored)
-    if fingerprint(restored) != hashes:
-        raise AssertionError('Incomplete rollback copy')
-    exercise(restored, previous, 'rollback-263', ['verify-persist'])
     if fingerprint(snapshot) != hashes:
         raise AssertionError('Original snapshot changed during upgrade or rollback')
     (RUN / 'report.json').write_text(json.dumps({'source': REVISION, 'seed': 263264,

@@ -8,6 +8,7 @@ Cardboard is an implementation of the popular Bukkit/Spigot/Paper Modding API fo
 Fabric version chart:
 | Support  | Minecraft        | Git Branch  | Dev Status |
 |----------|------------------|-------------|------------|
+| Testing | Fabric 26.4 | ver/26.4 | [26.4.0-alpha.1](docs/port-26.4.md) |
 | &#x2705; | Fabric 26.3 | ver/26.3 | Release 26.3.0 |
 | &#x2705; | Fabric 26.2 | ver/26.2 | Stable 26.2.27 |
 | &#x2705; | Fabric 26.1.2    | ver/26.1    | Low        |
@@ -66,13 +67,11 @@ For the stronger different-directory procedure and report layout, see
 ## Continuous integration
 
 The `Cardboard CI` GitHub Actions workflow runs for pull requests and pushes to
-the `ver/26.3` branch. It uses Temurin 25, Python 3.11, and
-the checked-in Gradle Wrapper. Jobs run the root regression suite, torture
-harness tests, reproducibility checks, dedicated-server plugin checks, and
-integrated-client and two-client LAN lifecycle checks. The 26.3 API smoke
-checks the new entity wrappers, brewing recipes, particles and chunk queries.
+the `ver/26.4` branch. It uses Temurin 25 and the checked-in Gradle Wrapper.
+The [26.4 test matrix](docs/port-26.4.md) covers disposable servers, real game
+clients, plugin and mod compatibility, persistence and reproducibility.
 
-Run the same verification locally from the repository root:
+Run the build and harness checks locally from the repository root:
 
 ```bash
 ./gradlew clean build --no-daemon --stacktrace
@@ -88,24 +87,20 @@ On build/test failure, any produced Gradle reports and Python test log are
 retained for 7 days. A reproducibility mismatch additionally retains both
 canonical JARs and its comparison report for 7 days.
 
-### 26.3 port status
+### 26.4 port status
 
-This branch targets Minecraft 26.3, Fabric Loader 0.20.1,
-Fabric API 0.166.2+26.3, Paper API 26.3.build.249-stable and Adventure 5.2.0.
-The 26.2.27 release and its previous fixes form the port's baseline.
-See the [26.3.0 release notes](docs/releases/26.3.0.md) for
-installation, implemented API batches, verification coverage and known limits.
-See [`docs/port-26.3.md`](docs/port-26.3.md) for implemented changes,
-validation evidence and remaining release gates. Historical 26.2 compatibility
-reports do not establish compatibility with 26.3.
+This branch targets Minecraft 26.4, Fabric Loader 0.20.1, Fabric API
+0.169.3+26.4 and Paper API 26.4.build.64-alpha. It is an experimental
+port of [Cardboard 26.3.0](docs/releases/26.3.0.md). Use a disposable
+server for testing. Keep the original world and plugin data offline
+until the tests for your own server configuration pass.
 
-CI boots disposable Minecraft instances; it does not contact the deployment VPS
-or run the six-hour soak from the torture procedure. The legacy DirTNT workflow
-still targets 26.2 because its upstream has no 26.3 branch.
+See [the port notes](docs/port-26.4.md) for the scope of CI and the
+remaining deployment checks.
 
 ## About this fork
 This repository is derived from [CardboardPowered/cardboard](https://github.com/CardboardPowered/cardboard)
-and carries its history and license. The `ver/26.3` branch develops Minecraft 26.3 support on top of the maintained 26.2 fork.
+and carries its history and license.
 
 ## License
 We inherit the license from Paper. See [Paper's License](https://github.com/PaperMC/Paper/blob/master/LICENSE.md) for full details.

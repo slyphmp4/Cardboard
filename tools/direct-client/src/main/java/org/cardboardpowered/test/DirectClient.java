@@ -69,7 +69,8 @@ public final class DirectClient implements ClientModInitializer {
             if (stage == 1) {
                 var root = connection.commandSuggestions().parse("", context).parseResults().getContext().getRootNode();
                 if (root.getChild("help") == null || (fixture && root.getChild("cbjoinprobe") == null)) return;
-                if (root.getChild("op") != null || root.getChild("stop") != null || root.getChild("port263audit") != null)
+                if (root.getChild("op") != null || root.getChild("stop") != null || root.getChild("port263audit") != null
+                        || root.getChild("cbpermprobe") != null)
                     throw new AssertionError("Operator command exposed to guest");
                 if (fixture && BuiltInRegistries.ITEM.get(Identifier.parse("cardboard_port263_fixture:probe")).isEmpty())
                     throw new AssertionError("Test mod item not registered on client");
@@ -80,10 +81,28 @@ public final class DirectClient implements ClientModInitializer {
                 String expected = fixture ? "ready" : "help";
                 if (suggestions.stream().noneMatch(entry -> entry.getText().equals(expected)))
                     throw new AssertionError("Missing completion " + expected + " in " + suggestions);
+                if (fixture) connection.sendCommand("cbpermprobe denied " + round);
                 connection.sendCommand(fixture ? "cbjoinprobe ready " + round : "help");
                 System.out.println("DIRECT_JOIN " + profile + " round=" + round + " tab=" + expected);
-                next = now + TimeUnit.SECONDS.toNanos(2);
-                stage = 3;
+                if (fixture) {
+                    stage = 6;
+                } else {
+                    next = now + TimeUnit.SECONDS.toNanos(2);
+                    stage = 3;
+                }
+            } else if (stage == 6 || stage == 7) {
+                var root = connection.commandSuggestions().parse("", context).parseResults().getContext().getRootNode();
+                if (root.getChild("cbjoinprobe") == null || root.getChild("port263audit") != null)
+                    throw new AssertionError("Wrong command tree after permission change");
+                boolean visible = root.getChild("cbpermprobe") != null;
+                if (stage == 6 && visible) {
+                    connection.sendCommand("cbpermprobe allowed " + round);
+                    stage = 7;
+                } else if (stage == 7 && !visible) {
+                    System.out.println("DIRECT_PERMISSION_PASS round=" + round);
+                    next = now + TimeUnit.SECONDS.toNanos(1);
+                    stage = 3;
+                }
             } else if (stage == 3) {
                 client.disconnect(new TitleScreen(), false);
                 stage = 4;

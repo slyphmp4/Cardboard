@@ -103,7 +103,11 @@ def run(profile):
         if sum('DirectGuest' in line and 'logged in with entity id' in line for line in log.splitlines()) != 2:
             raise AssertionError('Server did not observe both joins')
         if profile == 'fixture':
+            if client.count('DIRECT_PERMISSION_PASS round=') != 2 or log.count('DIRECT_ATTEMPT /cbpermprobe denied ') != 2:
+                raise AssertionError('Expected two forbidden attempts and two grant/revoke cycles')
             for n in (1, 2):
+                if log.count(f'DIRECT_PERMITTED DirectGuest round={n}') != 1:
+                    raise AssertionError(f'Wrong permitted command count for round {n}')
                 if log.count(f'DIRECT_COMMAND DirectGuest round={n}') != 1:
                     raise AssertionError(f'Missing or duplicate guest command in round {n}')
     finally:

@@ -345,7 +345,6 @@ public abstract class CraftRegionAccessor implements RegionAccessor {
         if (function != null) {
             function.accept((T) ((EntityBridge)entity).getBukkitEntity());
         }
-        ((EntityBridge) entity).cardboard$setSpawnReason(reason);
         this.addEntityToWorld(entity, reason);
         return (T)((EntityBridge)entity).getBukkitEntity();
     }

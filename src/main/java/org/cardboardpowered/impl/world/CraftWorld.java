@@ -2168,7 +2168,7 @@ if (!this.cardboard$callSpawnEvent(entity, reason)) {
                     .getBukkitEntity();
         }
 
-        world.addFreshEntity(entity); // TODO spawn reason
+        world.addFreshEntity(entity);
 return (T) ((EntityBridge) entity).getBukkitEntity();
 	}
 
@@ -3226,9 +3226,10 @@ return (T) ((EntityBridge) entity).getBukkitEntity();
                         ? SpawnReason.DEFAULT
                         : reason;
 
-        final org.bukkit.entity.Entity bukkitEntity =
-                ((EntityBridge) entity)
-                        .getBukkitEntity();
+        // All three spawn paths (legacy, region accessor and passengers)
+        // must agree with the reason visible to listeners and after reload.
+        ((EntityBridge) entity).cardboard$setSpawnReason(effectiveReason);
+        final org.bukkit.entity.Entity bukkitEntity = ((EntityBridge) entity).getBukkitEntity();
 
         final org.bukkit.event.Event event;
 

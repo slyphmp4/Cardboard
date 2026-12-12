@@ -17,6 +17,25 @@ public final class WinterFixture {
     private static volatile Watch watch;
 
     static void register() {
+        // Only the standalone 26.4 Fabric control in world_upgrade.py requests a sample.
+        if (java.nio.file.Files.exists(java.nio.file.Path.of("capture-biomes"))) {
+            net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+                var level = server.overworld();
+                var spawn = level.getLevelData().getRespawnData().pos();
+                int x = spawn.getX() + 256, y = level.getMinY() + 8, z = spawn.getZ() + 256;
+                var sample = new java.util.ArrayList<String>();
+                sample.add(x + "," + y + "," + z);
+                for (int dy = -6; dy <= 6; dy++)
+                    for (int dz = -6; dz <= 6; dz++)
+                        for (int dx = -6; dx <= 6; dx++)
+                            sample.add(Port263Fixture.storedBiome(level, x + dx, y + dy, z + dz));
+                try {
+                    java.nio.file.Files.write(java.nio.file.Path.of("fabric-biomes.txt"), sample);
+                } catch (java.io.IOException error) {
+                    throw new java.io.UncheckedIOException(error);
+                }
+            });
+        }
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
             var active = watch;
             if (active == null || !active.id.equals(entity.getUUID())) return true;
@@ -46,6 +65,37 @@ public final class WinterFixture {
                 ? mob.convertTo(EntityTypes.ZOMBIE, params, zombie -> {})
                 : mob.convertTo(EntityTypes.FROSTBITE, params, frost -> {});
         return result == null ? null : result.getUUID();
+    }
+
+    // Advance the actual server block-entity ticker, without waiting several
+    // minutes per song or substituting a Bukkit inventory swap for a playlist.
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public static void playNext(Object handle, int x, int y, int z) {
+        var level = (ServerLevel) handle;
+        var pos = new net.minecraft.core.BlockPos(x, y, z);
+        var box = (net.minecraft.world.level.block.entity.JukeboxBlockEntity) level.getBlockEntity(pos);
+        var song = box.getTheItem().getItem();
+        for (int tick = 0; tick < 8000; tick++) {
+            var state = level.getBlockState(pos);
+            net.minecraft.world.level.block.entity.BlockEntityTicker ticker = state.getTicker(level, box.getType());
+            if (ticker == null) throw new AssertionError("Missing native jukebox ticker");
+            ticker.tick(level, pos, state, box);
+            if (!box.getTheItem().isEmpty() && box.getTheItem().getItem() != song) return;
+        }
+        throw new AssertionError("No native playlist transition from " + song + " to next track, current=" + box.getTheItem());
+    }
+
+    public static int step(Object target, int x, int y, int z) {
+        var entity = (LivingEntity) target;
+        var level = (ServerLevel) entity.level();
+        var pos = new net.minecraft.core.BlockPos(x, y, z);
+        var state = level.getBlockState(pos);
+        entity.setPos(x + 0.5, y + 1.0, z + 0.5);
+        entity.setOnGround(true);
+        state.getBlock().stepOn(level, pos, state, entity);
+        var result = level.getBlockState(pos);
+        return result.is(state.getBlock())
+                ? result.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.AGE_3) : -1;
     }
 
     public static void freeze(Object target, int ticks) {
