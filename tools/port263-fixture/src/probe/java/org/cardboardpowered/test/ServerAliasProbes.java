@@ -118,6 +118,9 @@ final class ServerAliasProbes {
         require(nativeChild(label) != null, "Registered command absent from native tree: " + label);
         var context = Class.forName("net.minecraft.commands.ParseContext");
         var parsed = context.getMethod("of", Class.forName("net.minecraft.commands.CommandSourceStack")).invoke(null, source);
+        var bridge = Class.forName("org.cardboardpowered.bridge.commands.CommandContextBridge");
+        var bound = bridge.getMethod("source", Class.forName("net.minecraft.server.permissions.PermissionSetSupplier")).invoke(null, parsed);
+        require(bound == source, "The final " + parsed.getClass().getName() + " lost the initiating command source");
         var box = commands.getClass().getMethod("parseBox").invoke(commands);
         var result = box.getClass().getMethod("parse", String.class, context).invoke(box, command, parsed);
         try {

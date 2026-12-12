@@ -121,7 +121,7 @@ def write_server_properties(directory, password):
     (directory / 'server.properties').write_text(
         f'online-mode=false\nserver-ip=127.0.0.1\nserver-port=25589\nenable-rcon=true\n'
         f'rcon.port=25590\nrcon.password={password}\nbroadcast-rcon-to-ops=false\n'
-        f'level-name=audit-world\nlevel-type=minecraft:flat\ngenerator-settings={flat}\ngenerate-structures=true\n'
+        f'level-name=audit-world\nlevel-seed=263264\nlevel-type=minecraft:flat\ngenerator-settings={flat}\ngenerate-structures=true\n'
         'spawn-protection=0\nview-distance=3\nsimulation-distance=3\npause-when-empty-seconds=0\nwhite-list=true\n')
 
 

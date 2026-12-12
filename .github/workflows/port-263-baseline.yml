@@ -1,0 +1,76 @@
+name: Cardboard 26.3 load reference
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ver/26.4]
+    paths:
+      - .github/workflows/port-263-baseline.yml
+      - tools/ci/port263_baseline.py
+      - tools/port263-fixture/src/probe/java/org/cardboardpowered/test/TickSampler.java
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cardboard-263-load-reference-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  reference:
+    name: 26.3 release (${{ matrix.stack }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        stack: [stock, performance]
+    defaults:
+      run:
+        working-directory: baseline
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: benchmark
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: baseline
+          ref: 944000d2a13f1decccb55817484567f9d0dcc230
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+      - name: Build the release and the independent instrumented fixture
+        run: |
+          python3 ../benchmark/tools/ci/port263_baseline.py --prepare
+          cat > "$RUNNER_TEMP/central.gradle" <<'EOF'
+          def central = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          beforeSettings { settings ->
+              settings.pluginManagement.repositories.maven { url = central }
+          }
+          allprojects {
+              repositories.withType(MavenArtifactRepository).configureEach { repo ->
+                  if (repo.url?.host == 'repo.maven.apache.org') repo.url = uri(central)
+              }
+          }
+          EOF
+          ./gradlew --init-script "$RUNNER_TEMP/central.gradle" build --no-daemon --max-workers=2
+          for fixture in tools/port263-fixture tools/compatibility/plugin tools/torture/plugin; do
+            ./gradlew --init-script "$RUNNER_TEMP/central.gradle" -p "$fixture" build --no-daemon --max-workers=2
+          done
+      - name: Collect tick and GC timings on an isolated world
+        run: python3 ../benchmark/tools/ci/port263_baseline.py --stack ${{ matrix.stack }} --directory build/hardening-server --duration 1800
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: reference-26.3-${{ matrix.stack }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            baseline/build/hardening-server/*.json
+            baseline/build/hardening-server/*.log
+            baseline/build/hardening-server/acceptance/**
+          if-no-files-found: ignore
+          retention-days: 7
