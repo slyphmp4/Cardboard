@@ -100,8 +100,14 @@ public final class DirectClient implements ClientModInitializer {
                     stage = 7;
                 } else if (stage == 7 && !visible) {
                     System.out.println("DIRECT_PERMISSION_PASS round=" + round);
-                    next = now + TimeUnit.SECONDS.toNanos(1);
-                    stage = 3;
+                    if (round == 2) {
+                        // Only the server closes this session. A lost kick will time out.
+                        connection.sendCommand("cbjoinprobe kick");
+                        stage = 4;
+                    } else {
+                        next = now + TimeUnit.SECONDS.toNanos(1);
+                        stage = 3;
+                    }
                 }
             } else if (stage == 3) {
                 client.disconnect(new TitleScreen(), false);

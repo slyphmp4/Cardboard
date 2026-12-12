@@ -113,6 +113,15 @@ def run(profile):
     finally:
         harness.stop(server, output)
     harness.verify_console_log(console)
+    if profile == 'fixture':
+        log = console.read_text(errors='replace')
+        for marker in ('DIRECT_KICK_CANCELLED', 'DIRECT_KICK_ACCEPTED',
+                       'DIRECT_QUIT DirectGuest round=1', 'DIRECT_QUIT DirectGuest round=2'):
+            if log.count(marker) != 1:
+                raise AssertionError(f'Expected exactly one {marker}, got {log.count(marker)}')
+        if log.count('DirectGuest lost connection:') != 2 or 'handleDisconnection() called twice' in log:
+            raise AssertionError('Expected exactly one server disconnect per guest session')
+        print('DIRECT_KICK_PASS cancelled=1 accepted=1 quits=2', flush=True)
     print('DIRECT_SERVER_PASS', profile, flush=True)
 
 

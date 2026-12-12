@@ -34,6 +34,24 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
     private int permittedCalls;
 
     @org.bukkit.event.EventHandler
+    public void observeGuestKick(org.bukkit.event.player.PlayerKickEvent event) {
+        if (!event.getPlayer().getName().equals("DirectGuest")) return;
+        if ("cancel-probe".equals(event.getReason())) {
+            event.setCancelled(true);
+            getLogger().info("DIRECT_KICK_CANCELLED");
+        } else if ("exit-probe".equals(event.getReason())) {
+            getLogger().info("DIRECT_KICK_ACCEPTED");
+        }
+    }
+
+    @org.bukkit.event.EventHandler
+    public void observeGuestQuit(org.bukkit.event.player.PlayerQuitEvent event) {
+        if (event.getPlayer().getName().equals("DirectGuest")) {
+            getLogger().info("DIRECT_QUIT DirectGuest round=" + permittedCalls);
+        }
+    }
+
+    @org.bukkit.event.EventHandler
     public void observeDeniedCommand(org.bukkit.event.player.PlayerCommandPreprocessEvent event) {
         if (event.getPlayer().getName().equals("DirectGuest") && event.getMessage().startsWith("/cbpermprobe denied ")) {
             deniedAttempts++;
@@ -88,6 +106,13 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
         if (command.getName().equals("cbjoinprobe")) {
             require(sender instanceof org.bukkit.entity.Player && !sender.isOp() && !sender.hasPermission("port263audit.run"),
                     "Expected the original non-op player");
+            if (args.length == 1 && args[0].equals("kick")) {
+                var guest = (org.bukkit.entity.Player) sender;
+                require(guest.getUniqueId().equals(directGuest) && permittedCalls == 2 && grant == null,
+                        "Unexpected final kick request");
+                guest.kickPlayer("exit-probe");
+                return true;
+            }
             require(args.length == 2 && args[0].equals("ready") && args[1].matches("[12]"), "Unexpected round");
             var key = new NamespacedKey("cardboard_port263_fixture", "probe");
             require(Registry.ENTITY_TYPE.get(key) != null && Registry.BLOCK.get(key) != null, "Missing mod registrations");
@@ -101,6 +126,8 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
             if (round == 1) {
                 directGuest = player.getUniqueId();
                 data.set(marker, integer, 264);
+                // The cancelled kick must leave the session usable for the permission round.
+                player.kickPlayer("cancel-probe");
             } else {
                 require(player.getUniqueId().equals(directGuest) && Integer.valueOf(264).equals(data.get(marker, integer)),
                         "Lost guest identity or PDC during reconnect");
