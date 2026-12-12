@@ -221,6 +221,7 @@
     "world.item.crafting.RecipeMapMixin",
     "world.item.enchantment.EnchantmentsMixin",
     "world.item.trading.MerchantOfferMixin",
+    "world.level.block.entity.JukeboxBlockEntityMixin",
     "world.level.material.FlowingFluidMixin",
     "world.level.BaseCommandBlockMixin",
     "world.level.BlockGetterMixin",

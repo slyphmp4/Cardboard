@@ -14,10 +14,15 @@ logs = [root / 'integrated-lan-host.log', root / 'integrated-lan-guest.log', roo
 processes = []
 handles = []
 try:
-    for launch, log in zip(launches, logs):
+    for index, (launch, log) in enumerate(zip(launches, logs)):
+        command = launch['command']
+        if index < 2 and os.environ.get('GITHUB_ACTIONS') == 'true':
+            # Give each SDL client a separate display and a 24-bit GLX visual.
+            command = ['xvfb-run', '-a', '-n', str(101 + index),
+                       '-s', '-screen 0 1280x720x24 +extension GLX +render -noreset'] + command
         handle = log.open('w', encoding='utf-8')
         handles.append(handle)
-        processes.append(subprocess.Popen(launch['command'], cwd=launch['cwd'], stdout=handle,
+        processes.append(subprocess.Popen(command, cwd=launch['cwd'], stdout=handle,
                                           stderr=subprocess.STDOUT, start_new_session=True))
     deadline = time.monotonic() + 900
     next_progress = time.monotonic() + 30

@@ -13,11 +13,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public interface ParseContextMixin {
     @Inject(method = "of(Lnet/minecraft/commands/CommandSourceStack;)Lnet/minecraft/commands/ParseContext;", at = @At("RETURN"))
     private static void cardboard$source(CommandSourceStack source, CallbackInfoReturnable<ParseContext> cir) {
-        ((CommandContextBridge) cir.getReturnValue()).cardboard$setSource(source);
+        CommandContextBridge.attach(cir.getReturnValue(), source);
     }
 
     @Inject(method = "of(Lnet/minecraft/server/level/ServerPlayer;)Lnet/minecraft/commands/ParseContext;", at = @At("RETURN"))
     private static void cardboard$player(ServerPlayer player, CallbackInfoReturnable<ParseContext> cir) {
-        ((CommandContextBridge) cir.getReturnValue()).cardboard$setSource(player.createCommandSourceStack());
+        CommandContextBridge.attach(cir.getReturnValue(), player.createCommandSourceStack());
     }
 }
