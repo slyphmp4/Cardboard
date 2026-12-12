@@ -6,8 +6,17 @@ version = '1.0.0'
 group = 'org.cardboardpowered.test'
 base { archivesName = 'cardboard-port263-fixture' }
 repositories {
-    maven { url = 'https://repo.papermc.io/repository/maven-public/' }
     mavenCentral()
+    maven { url = 'https://repo.papermc.io/repository/maven-public/' }
+    // Loom installs Central before the project repositories. Keep the fixture independent
+    // of rate limiting on the shared GitHub runner egress address.
+    if (System.getenv('GITHUB_ACTIONS') == 'true') {
+        withType(MavenArtifactRepository).configureEach { repo ->
+            if (repo.url?.host == 'repo.maven.apache.org') {
+                repo.url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
+            }
+        }
+    }
 }
 sourceSets {
     probePlugin {

@@ -64,9 +64,19 @@ jobs:
           distribution: temurin
           java-version: '25'
       - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
-      - name: Build production JAR and independent regression fixtures
+      - name: Fetch tested Cardboard binary
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.cardboard.outputs.jar_id }}
+          merge-multiple: true
+          path: build/libs
+      - name: Verify binary and build independent regression fixtures
+        env:
+          EXPECTED_SHA: ${{ needs.cardboard.outputs.jar_sha }}
         run: |
-          ./gradlew build --no-daemon --max-workers=2
+          set -- build/libs/Cardboard-*.jar
+          test "$#" -eq 1
+          echo "$EXPECTED_SHA  independent regression" | sha256sum --check
           ./gradlew -p tools/port263-fixture build --no-daemon --max-workers=2
           ./gradlew -p tools/compatibility/plugin build --no-daemon --max-workers=2
           ./gradlew -p tools/torture/plugin build --no-daemon --max-workers=2
@@ -103,9 +113,19 @@ jobs:
           distribution: temurin
           java-version: '25'
       - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
-      - name: Build production JAR and restart fixtures
+      - name: Fetch tested Cardboard binary
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.cardboard.outputs.jar_id }}
+          merge-multiple: true
+          path: build/libs
+      - name: Verify binary and build restart fixtures
+        env:
+          EXPECTED_SHA: ${{ needs.cardboard.outputs.jar_sha }}
         run: |
-          ./gradlew build --no-daemon --max-workers=2
+          set -- build/libs/Cardboard-*.jar
+          test "$#" -eq 1
+          echo "$EXPECTED_SHA  restart" | sha256sum --check
           ./gradlew -p tools/port263-fixture build --no-daemon --max-workers=2
           ./gradlew -p tools/compatibility/plugin build --no-daemon --max-workers=2
           ./gradlew -p tools/torture/plugin build --no-daemon --max-workers=2
@@ -257,6 +277,9 @@ jobs:
 
   cardboard:
     name: Cardboard build and tests
+    outputs:
+      jar_id: ${{ steps.upload_cardboard.outputs.artifact-id }}
+      jar_sha: ${{ steps.checksum.outputs.sha }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
@@ -294,7 +317,18 @@ jobs:
         run: |
           for f in build/test-results/test/TEST-*.xml; do grep -A2 '<failure ' "$f" | head -10 || true; done
 
+      - name: Hash canonical Cardboard JAR
+        id: checksum
+        run: |
+          set -eu
+          set -- build/libs/Cardboard-*.jar
+          test "$#" -eq 1
+          digest=$(sha256sum "$1" | cut -d' ' -f1)
+          echo "$digest  $1"
+          echo "sha=$digest" >> "$GITHUB_OUTPUT"
+
       - name: Upload Cardboard JAR
+        id: upload_cardboard
         if: success()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:

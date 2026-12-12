@@ -40,6 +40,11 @@ public class ProjectileMixin extends EntityMixin {
         }
     }
 
+    @Shadow
+    protected void onHitBlock(BlockHitResult hit) {
+        throw new AssertionError("Mixin shadow");
+    }
+
     @Inject(method = "onHitBlock", at = @At("HEAD"), cancellable = true)
     private void cardboard$blockHit(BlockHitResult hit, CallbackInfo ci) {
         if (this.cardboard$cancelledHit) ci.cancel();
