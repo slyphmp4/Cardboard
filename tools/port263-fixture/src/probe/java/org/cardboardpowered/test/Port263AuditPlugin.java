@@ -27,6 +27,8 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
     private World anchorWorld;
     private int anchorX, anchorZ;
     private int reloadEvents;
+    private org.bukkit.scheduler.BukkitTask tickSampler;
+    private final java.util.List<Long> ticksNanos = new java.util.ArrayList<>();
 
     @Override
     public void onEnable() {
@@ -37,6 +39,16 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
     @Override public void onDisable() { ServerRestartFixture.stopped(); }
 
     @org.bukkit.event.EventHandler
+    public void onRemoteCommand(org.bukkit.event.server.RemoteServerCommandEvent event) {
+        if (event.getCommand().equals("port263audit cancel")) {
+            event.setCancelled(true);
+            event.getSender().sendMessage("PORT263_REMOTE_CANCELLED");
+        } else if (event.getCommand().equals("port263audit_redirect")) {
+            event.setCommand("port263audit status");
+        }
+    }
+
+    @org.bukkit.event.EventHandler
     public void onResourcesReloaded(io.papermc.paper.event.server.ServerResourcesReloadedEvent event) {
         if (event.getCause() == io.papermc.paper.event.server.ServerResourcesReloadedEvent.Cause.PLUGIN) reloadEvents++;
     }
@@ -44,6 +56,28 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (ServerRestartFixture.command(this, sender, args)) return true;
+        if (args.length == 1 && args[0].equals("start-timing") && tickSampler == null) {
+            ticksNanos.clear();
+            // The server exposes a rolling window. Sample one window per full rotation.
+            int window = Bukkit.getServer().getTickTimes().length;
+            if (window == 0) throw new IllegalStateException("Empty server tick history");
+            tickSampler = Bukkit.getScheduler().runTaskTimer(this, () -> {
+                for (long tick : Bukkit.getServer().getTickTimes()) if (tick > 0) ticksNanos.add(tick);
+            }, window, window);
+            sender.sendMessage("PORT264_TIMING_STARTED");
+            return true;
+        }
+        if (args.length == 1 && args[0].equals("stop-timing") && tickSampler != null) {
+            tickSampler.cancel();
+            tickSampler = null;
+            try {
+                Files.writeString(getDataFolder().toPath().resolve("ticks.json"), new GsonBuilder().create().toJson(ticksNanos));
+            } catch (java.io.IOException failure) {
+                throw new java.io.UncheckedIOException(failure);
+            }
+            sender.sendMessage("PORT264_TIMING_SAVED");
+            return true;
+        }
         if (args.length == 1 && args[0].equals("run")) {
             if (running) throw new IllegalStateException("Audit is already running");
             running = true;

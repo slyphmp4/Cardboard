@@ -56,6 +56,37 @@ public abstract class DedicatedServerMixin extends MCServerMixin implements Dedi
 	@Final
 	private java.util.Queue<String> consoleInput;
 
+    @Shadow @Final private net.minecraft.server.rcon.RconConsoleSource rconConsoleSource;
+
+    // Bukkit commands need the active RCON sender and response buffer. Keep native and
+    // Brigadier commands on the normal Minecraft parser, including namespaced redirects.
+    @Inject(method = "runCommand", at = @At("HEAD"), cancellable = true)
+    private void cardboard$remoteCommand(String command, CallbackInfoReturnable<String> cir) {
+        if (command.isBlank()) {
+            cir.setReturnValue("");
+            return;
+        }
+        DedicatedServer server = (DedicatedServer) (Object) this;
+        server.executeBlocking(() -> {
+            this.rconConsoleSource.prepareForCommand();
+            var sender = new org.cardboardpowered.impl.command.CardboardRemoteConsoleCommandSender(this.rconConsoleSource);
+            var event = new org.bukkit.event.server.RemoteServerCommandEvent(sender, command);
+            CraftServer.INSTANCE.getPluginManager().callEvent(event);
+            if (!event.isCancelled() && !event.getCommand().isBlank()) {
+                String line = event.getCommand();
+                if (line.startsWith("/")) line = line.substring(1);
+                var commands = CraftServer.INSTANCE.getCommandMap();
+                var registered = commands.getCommand(line.split(" ", 2)[0].toLowerCase(java.util.Locale.ROOT));
+                if (registered != null && !(registered instanceof org.cardboardpowered.impl.command.MinecraftCommandWrapper)) {
+                    CraftServer.INSTANCE.dispatchServerCommand(sender, line);
+                } else {
+                    server.getCommands().performPrefixedCommand(this.rconConsoleSource.createCommandSourceStack(), line);
+                }
+            }
+            cir.setReturnValue(this.rconConsoleSource.getCommandResponse());
+        });
+    }
+
 	@Inject(at = @At(value = "HEAD"), method = "initServer()Z")
 	private void initVar(CallbackInfoReturnable<Boolean> callbackInfo) {
 		cb$LOGGER.info("Setting MinecraftServerBridge's instance of DataLoadContext " + this);

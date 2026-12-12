@@ -156,6 +156,13 @@ repositories {
 	maven { url = 'https://repo.papermc.io/repository/maven-public/' }
 	maven { url = 'https://maven.izzel.io/releases' }
     mavenCentral()
+    if (System.getenv('GITHUB_ACTIONS') == 'true') {
+        withType(MavenArtifactRepository).configureEach { repo ->
+            if (repo.url?.host == 'repo.maven.apache.org') {
+                repo.url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
+            }
+        }
+    }
 }
 
 configurations.all {
@@ -562,6 +569,9 @@ if (project.hasProperty('integratedSmoke')) {
                     // native library must not be overwritten by another launch.
                     def nativeDir = new File([hostDir, guestDir, serverDir][i], 'native-libraries')
                     run.jvmArgs "-Dorg.lwjgl.system.SharedLibraryExtractPath=${nativeDir.absolutePath}"
+                    // Loom 1.19 writes this file in exec(), which these three
+                    // independently launched JVMs deliberately do not call.
+                    if (run.useArgFile.get()) run.writeArgFile()
                     def args = [run.javaLauncher.get().executablePath.asFile.absolutePath] + run.allJvmArgs + [run.mainClass.get()] + run.args
                     run.argumentProviders.each { args.addAll(it.asArguments()) }
                     [command: args, cwd: [hostDir, guestDir, serverDir][i].absolutePath]

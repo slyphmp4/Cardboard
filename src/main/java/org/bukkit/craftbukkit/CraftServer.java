@@ -555,6 +555,11 @@ public class CraftServer extends CardboardAbstractServer implements Server {
         Commands dispatcher = new Commands(target -> {
             var source = CommandsBridge.dispatcher(this.vanillaCommandManager).getRoot();
             var graph = new org.cardboardpowered.impl.command.NativeCommandTree.Rebuild<>(source, target.getRoot());
+            commandMap.getKnownCommands().forEach((label, command) -> {
+                if (command instanceof MinecraftCommandWrapper wrapper) {
+                    graph.registerLabel((CommandNode<CommandSourceStack>) wrapper.vanillaCommand, label);
+                }
+            });
             for (var node : source.getChildren()) {
                 if (!commandMap.getKnownCommands().containsKey(node.getName())) target.getRoot().addChild(graph.copy(node));
             }

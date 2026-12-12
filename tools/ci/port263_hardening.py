@@ -182,6 +182,7 @@ def prepare(directory, stack):
 def start(directory, phase, java):
     output = (directory / f'console-{phase}.log').open('w', encoding='utf-8')
     process = subprocess.Popen([java, '-Xms512m', '-Xmx2G', '-XX:NativeMemoryTracking=summary',
+                                f'-Xlog:gc:file=gc-{phase}.log:uptime,level,tags:filecount=0',
                                 '--enable-native-access=ALL-UNNAMED', '-Dfile.encoding=UTF-8', '-Dcardboard.disposableAliasProbe=true',
                                 '-jar', 'fabric-server-launch.jar', 'nogui'], cwd=directory,
                                stdin=subprocess.PIPE, stdout=output, stderr=subprocess.STDOUT,
@@ -231,7 +232,10 @@ def stop(process, output):
 def probe(directory, rcon, command):
     result = directory / 'plugins/CardboardPort263Audit/results.json'
     result.unlink(missing_ok=True)
-    print(rcon.command('port263audit ' + command), flush=True)
+    reply = rcon.command('port263audit ' + command)
+    print(reply, flush=True)
+    if 'PORT263_AUDIT running=' not in reply:
+        raise AssertionError(f'API probe command {command} was not dispatched: {reply}')
     wait_until(result.exists, 120, 'API probe did not finish')
     values = json.loads(result.read_text())
     (directory / f'probe-{command}.json').write_text(json.dumps(values, indent=2))
@@ -272,11 +276,31 @@ def acceptance(directory, rcon, process, seconds):
     status = rcon.command('cardboardtorture status')
     if 'entityPrepared=true' not in status:
         raise AssertionError(status)
+    gc_log = directory / 'gc-initial.log'
+    if 'PORT264_TIMING_STARTED' not in rcon.command('port263audit start-timing'):
+        raise AssertionError('Could not start the server tick sampler')
+    offset = gc_log.stat().st_size
     rcon.command(f'cardboardtorture start {seconds} stability')
     subprocess.run([sys.executable, str(ROOT / 'tools/torture/run.py'), 'smoke', '--duration', str(seconds),
                     '--host', '127.0.0.1', '--port', '25589', '--pid', str(process.pid),
                     '--log', str(directory / 'logs/latest.log'), '--report-dir', str(directory / 'acceptance')],
                    cwd=ROOT, check=True)
+    if 'PORT264_TIMING_SAVED' not in rcon.command('port263audit stop-timing'):
+        raise AssertionError('Could not save server tick timings')
+    ticks = json.loads((directory / 'plugins/CardboardPort263Audit/ticks.json').read_text())
+    if not ticks:
+        raise AssertionError('No server tick samples during workload')
+    pauses = re.findall(rb'\bPause [^\n]*? ([\d.]+)ms', gc_log.read_bytes()[offset:])
+
+    def summary(samples):
+        values = sorted(samples)
+        size = len(values)
+        return {'count': size, **{f'p{p}': round(values[(p * size - 1) // 100], 3) if size else None
+                                 for p in (50, 95, 99, 100)}}
+
+    metrics = {'mspt': summary(value / 1e6 for value in ticks), 'gc_pause_ms': summary(map(float, pauses))}
+    (directory / 'timings.json').write_text(json.dumps(metrics, indent=2))
+    print('PORT264_TIMINGS', json.dumps(metrics), flush=True)
     wait_until(lambda: 'running=false' in rcon.command('cardboardtorture status'), 45, 'Workload cleanup timed out')
     status = rcon.command('cardboardtorture status')
     (directory / 'workload-final.txt').write_text(status, encoding='utf-8')
@@ -304,6 +328,11 @@ def main():
         process, output = start(directory, phase, java)
         try:
             verify_console_log(directory / f'console-{phase}.log', args.stack)
+            cancelled = rcon.command('port263audit cancel').strip()
+            if cancelled != 'PORT263_REMOTE_CANCELLED':
+                raise AssertionError(f'Expected exactly one cancelled RCON dispatch, got {cancelled!r}')
+            if 'PORT263_AUDIT running=false' not in rcon.command('port263audit_redirect'):
+                raise AssertionError('Remote command rewrite did not reach the Bukkit sender')
             if phase == 'initial':
                 probe(directory, rcon, 'run')
                 verify_console_log(directory / f'console-{phase}.log', args.stack)

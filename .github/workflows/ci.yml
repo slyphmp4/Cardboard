@@ -91,6 +91,7 @@ jobs:
           name: port263-hardening-${{ matrix.stack }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: |
             build/hardening-server/console-*.log
+            build/hardening-server/gc-*.log
             build/hardening-server/*.json
             build/hardening-server/*.txt
             build/hardening-server/acceptance/**

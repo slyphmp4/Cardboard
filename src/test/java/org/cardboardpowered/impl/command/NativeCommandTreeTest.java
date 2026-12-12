@@ -86,6 +86,22 @@ final class NativeCommandTreeTest {
         assertEquals(42, after.execute("alias run plugin", 0));
     }
 
+    @Test void namespacedRedirectKeepsItsVanillaTargetWhenPluginShadowsTheCommand() throws Exception {
+        var before = new CommandDispatcher<Integer>();
+        var teleport = before.register(LiteralArgumentBuilder.<Integer>literal("teleport")
+                .then(LiteralArgumentBuilder.<Integer>literal("here").executes(c -> 1)));
+        var tp = before.register(LiteralArgumentBuilder.<Integer>literal("tp").redirect(teleport));
+        var after = new CommandDispatcher<Integer>();
+        var graph = new NativeCommandTree.Rebuild<>(before.getRoot(), after.getRoot());
+        graph.registerLabel(teleport, "minecraft:teleport");
+        after.getRoot().addChild(graph.copy(tp));
+        after.register(LiteralArgumentBuilder.<Integer>literal("teleport").executes(c -> 2));
+        after.getRoot().addChild(graph.copy(teleport));
+        assertSame(after.getRoot().getChild("minecraft:teleport"), after.getRoot().getChild("tp").getRedirect());
+        assertEquals(1, after.execute("tp here", 0));
+        assertEquals(2, after.execute("teleport", 0));
+    }
+
     @Test void invalidCustomNativeTypesFailWithoutRecursionOverflow() {
         var cyclic = new CustomArgumentType<String, String>() {
             @Override public String parse(StringReader reader) { return reader.readUnquotedString(); }
