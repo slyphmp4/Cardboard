@@ -165,8 +165,6 @@ public abstract class LivingEntityMixin extends EntityMixin implements LivingEnt
                 org.bukkit.craftbukkit.CraftEquipmentSlot.getHand(player.getUsedItemHand()));
         Bukkit.getPluginManager().callEvent(event);
         if (event.isCancelled()) {
-            var consumable = player.getUseItem().get(net.minecraft.core.component.DataComponents.CONSUMABLE);
-            if (consumable != null) consumable.cancelUsingItem(player, player.getUseItem());
             player.stopUsingItem();
             bukkit.updateInventory();
             bukkit.updateScaledHealth();

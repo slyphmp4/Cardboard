@@ -213,6 +213,7 @@ public final class CardboardIntegratedSmoke implements ClientModInitializer {
             require(guest.hasPermission("cardboard.smoke.fabric"), "Guest Fabric permission grant was lost");
             require(!guest.hasPermission("cardboard.smoke.denied"), "Guest Fabric denial was lost");
             var owner = Bukkit.getOnlinePlayers().stream().filter(online -> !online.getUniqueId().equals(id)).findFirst().orElseThrow();
+            WinterPvPSmoke.verify(plugin, owner, (org.bukkit.craftbukkit.entity.CraftPlayer) guest);
             WorldEffectsSmoke.verify((org.bukkit.craftbukkit.entity.CraftPlayer) owner, (org.bukkit.craftbukkit.entity.CraftPlayer) guest);
             WorldSettingsSmoke.finishGuest();
             PlayerStateSmoke.begin((org.bukkit.craftbukkit.entity.CraftPlayer) owner, (org.bukkit.craftbukkit.entity.CraftPlayer) guest);

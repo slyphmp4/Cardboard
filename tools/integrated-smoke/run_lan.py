@@ -58,6 +58,8 @@ try:
         raise AssertionError('Alias/restart client scopes did not pass in both worlds')
     if (root / 'run-integrated-smoke/integrated-script-ran').exists():
         raise AssertionError('Integrated restart armed an external launcher')
+    if host.count('WINTER_PVP_PASS ') != 2 or host.count('WINTER_POTION_PASS ') != 2:
+        raise AssertionError('Ice Ball PvP and Freezing potion checks must pass in both LAN worlds')
     if host.count('PLAYER_STATE_PACKETS_PASS ') != 2:
         raise AssertionError('Personal player state was not verified in both LAN worlds')
     if host.count('WORLD_EFFECT_PACKETS_PASS ') != 2:

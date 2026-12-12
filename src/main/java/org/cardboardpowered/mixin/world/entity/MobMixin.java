@@ -2,6 +2,7 @@ package org.cardboardpowered.mixin.world.entity;
 
 import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.monster.zombie.Zombie;
 import org.bukkit.event.entity.EntityTransformEvent;
 import org.bukkit.event.entity.CreatureSpawnEvent;
@@ -76,9 +77,9 @@ public abstract class MobMixin extends LivingEntity implements MobBridge, Entity
             cancellable = true)
     private void cardboard$winterTransform(CallbackInfoReturnable<Mob> cir, @Local(index = 5) Mob replacement) {
         if (!((Object) this instanceof Zombie zombie) || zombie.level().isClientSide()) return;
-        boolean freezing = (zombie.getType() == EntityType.ZOMBIE || zombie.getType() == EntityType.HUSK)
-                && replacement.getType() == EntityType.FROSTBITE;
-        boolean thawing = zombie.getType() == EntityType.FROSTBITE && replacement.getType() == EntityType.ZOMBIE;
+        boolean freezing = (zombie.getType() == EntityTypes.ZOMBIE || zombie.getType() == EntityTypes.HUSK)
+                && replacement.getType() == EntityTypes.FROSTBITE;
+        boolean thawing = zombie.getType() == EntityTypes.FROSTBITE && replacement.getType() == EntityTypes.ZOMBIE;
         if (!freezing && !thawing) return;
         var reason = freezing ? CreatureSpawnEvent.SpawnReason.FROZEN : CreatureSpawnEvent.SpawnReason.DROWNED;
         replacement.setPos(zombie.getX(), zombie.getY(), zombie.getZ());

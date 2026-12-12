@@ -30,6 +30,7 @@ public final class PaperRayReference extends JavaPlugin {
                             failure.printStackTrace();
                         }
                     };
+                    WinterProbes.verify(world, this, check);
                     WorldRayTraceProbes.verify(world, this, check);
                     ItemDropProbes.verify(world, this, check);
                     TreeProbes.verify(world, this, check);

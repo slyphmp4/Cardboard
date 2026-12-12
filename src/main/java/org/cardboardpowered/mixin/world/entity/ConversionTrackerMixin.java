@@ -5,6 +5,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.world.entity.ConversionParams;
 import net.minecraft.world.entity.ConversionTracker;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Mob;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -22,7 +23,7 @@ public abstract class ConversionTrackerMixin {
     private Mob cardboard$retryLater(Mob previous, EntityType<?> type, ConversionParams params,
             ConversionParams.AfterConversion<?> after, Operation<Mob> original) {
         Mob converted = original.call(previous, type, params, after);
-        if (converted == null && (type == EntityType.FROSTBITE || previous.getType() == EntityType.FROSTBITE)) {
+        if (converted == null && (type == EntityTypes.FROSTBITE || previous.getType() == EntityTypes.FROSTBITE)) {
             this.conversionTime = this.totalConversionTime;
         }
         return converted;

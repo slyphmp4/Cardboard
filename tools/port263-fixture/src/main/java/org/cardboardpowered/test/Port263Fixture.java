@@ -40,6 +40,7 @@ public final class Port263Fixture implements ModInitializer {
     @Override
     public void onInitialize() {
         FabricDefaultAttributeRegistry.register(PIG, Pig.createAttributes());
+        WinterFixture.register();
         System.out.println("PORT263_CUSTOM_FIXTURE_REGISTERED " + ID);
     }
 

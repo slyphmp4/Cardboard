@@ -142,6 +142,7 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
                     "Saved custom component did not survive restart");
             var frost = Bukkit.getEntity(java.util.UUID.fromString(values.get("frost").getAsString()));
             require(frost instanceof org.bukkit.entity.Frostbite && frost.isValid()
+                    && frost.getEntitySpawnReason() == org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CUSTOM
                     && Integer.valueOf(264).equals(frost.getPersistentDataContainer().get(marker, org.bukkit.persistence.PersistentDataType.INTEGER)),
                     "Saved Frostbite, its wrapper or plugin data did not survive restart");
             var ice = ((org.bukkit.block.Barrel) barrel.getState()).getInventory().getItem(4);
@@ -300,6 +301,8 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
         }
         if (fixtureInstalled) {
             verifyWorldAccessors(world);
+            WinterProbes.verify(world, this, (name, action) -> check(name, action::run));
+            WinterProbes.verifyNative(world, this, (name, action) -> check(name, action::run));
             WorldRayTraceProbes.verify(world, this, (name, action) -> check(name, action::run));
             ItemDropProbes.verify(world, this, (name, action) -> check(name, action::run));
             TreeProbes.verify(world, this, (name, action) -> check(name, action::run));

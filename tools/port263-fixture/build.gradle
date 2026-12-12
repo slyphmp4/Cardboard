@@ -54,6 +54,7 @@ tasks.register('paperRayReferenceJar', Jar) {
     archiveFileName = 'CardboardPaperRayReference.jar'
     from sourceSets.referencePlugin.output
     from(sourceSets.probePlugin.output) {
+        include 'org/cardboardpowered/test/WinterProbes*.class'
         include 'org/cardboardpowered/test/WorldRayTraceProbes*.class'
         include 'org/cardboardpowered/test/ItemDropProbes*.class'
         include 'org/cardboardpowered/test/TreeProbes*.class'
