@@ -289,13 +289,11 @@ jobs:
           java tools/ci/CheckAccessWidener.java "$mc"
           java tools/ci/CheckMixinTargets.java "$mc"
 
-      - name: Inspect modified targets on failure
+      - name: Report test failures and check iCommon compatibility
         if: failure()
         run: |
           mc="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/fabric-loom/26.4/minecraft-merged.jar"
-          javap -p -classpath "$mc" net.minecraft.world.item.IceBallItem net.minecraft.world.entity.projectile.Projectile net.minecraft.world.entity.animal.sheep.Sheep net.minecraft.world.level.chunk.storage.SerializableChunkData net.minecraft.server.level.ServerLevel | grep -E 'spawnProjectile|onHit|hitTarget|PROJECTILE|mobInteract|<init>|ServerLevel\(|[sS]tatus'
-          javap -p -c -classpath "$mc" net.minecraft.world.item.TridentItem net.minecraft.core.dispenser.ShootProjectileDispenseBehavior net.minecraft.world.level.material.FlowingFluid net.minecraft.network.chat.SignableCommand net.minecraft.world.entity.animal.sheep.Sheep net.minecraft.world.level.chunk.storage.SerializableChunkData | grep -E '^  (private|public|protected)|dstore|fstore|// .*([pP]ush|spawnProjectile|spreadTo|playSound|DYE|setColor|[sS]tatus|[sS]ign|[aA]rgument|chunk_data|DataVersion)'
-          git grep -nE 'callProjectileHitEvent|ProjectileDeflection|\.getLevelData\(|.getChunkStatusFromTag|["]\bStatus["]|\.getChunkGenerationState|ClassTweaker|\.getCommands\(' -- src/main/java | cut -c1-220 || true
+          javap -p -classpath "$mc" net.minecraft.world.level.chunk.Strategy net.minecraft.world.level.LevelReader net.minecraft.world.level.chunk.LevelChunk net.minecraft.world.level.Level net.minecraft.core.Holder net.minecraft.world.level.block.Block | grep -E 'getBiome|NoiseBiome|IdMap|Strategy|[Rr]egistr|Level\(|dimensionType|boolean is\(' || true
           for f in build/test-results/test/TEST-*.xml; do grep -A2 '<failure ' "$f" | head -10 || true; done
 
       - name: Upload Cardboard JAR

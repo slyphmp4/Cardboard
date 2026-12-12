@@ -14,11 +14,7 @@ public class CraftInventoryJukebox extends CraftInventory implements JukeboxInve
 
     @Override
     public void setRecord(ItemStack item) {
-        if (item == null) {
-            this.inventory.removeItem(0, 0);
-        } else {
-            this.setItem(0, item);
-        }
+        this.setItem(0, item);
     }
 
     @Override

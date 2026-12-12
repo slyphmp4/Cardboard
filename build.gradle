@@ -170,6 +170,7 @@ def PAPER_VER_B = "26.4.build.64-alpha"
 def PAPER_API_VER = "io.papermc.paper:paper-api:" + PAPER_VER_B
 
 dependencies {
+    // Cardboard's API is compiled against the pinned upstream iCommon binary.
     minecraft("com.mojang:minecraft:${project.minecraft_version}") {
     	exclude module: 'commons-logging'
     }
@@ -192,7 +193,7 @@ dependencies {
 	
 	compileOnly fileTree(dir: 'libs', include: 'iCommon-Fabric-26.2.jar')
 
-	implementation fileTree(dir: 'libs', include: 'iCommon-Fabric-26.2.jar')
+
 	
 	// TODO: Maven repo this
 	compileOnly fileTree(dir: 'libs', include: 'icommon-configuration-1.0.jar')
@@ -360,7 +361,32 @@ jar {
     exclude("**/mojang-translations/")
 }
 
-loom.nestJars(tasks.named("jar"), files("libs/iCommon-Fabric-26.2.jar"))
+// Recompile just the incompatible iCommon Level mixin from its CC0 source.
+def iCommonBase = file('libs/iCommon-Fabric-26.2.jar')
+def compileICommonWorld = tasks.register('compileICommonWorld', JavaCompile) {
+    source = fileTree('tools/icommon-26.4/src') { include '**/*.java' }
+    classpath = sourceSets.main.compileClasspath
+    destinationDirectory = layout.buildDirectory.dir('classes/icommonWorld')
+    options.release = 25
+    options.compilerArgs.add('-proc:none')
+}
+def iCommon264 = tasks.register('iCommon264', Jar) {
+    archiveFileName = 'iCommon-Fabric-26.4.jar'
+    destinationDirectory = layout.buildDirectory.dir('intermediates/icommon')
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    from(zipTree(iCommonBase)) {
+        exclude 'META-INF/MANIFEST.MF', 'me/isaiah/common/mixin/R1_21/MixinWorld_18.class'
+        filesMatching('fabric.mod.json') {
+            filter { line -> line.replace('0.0.0+26.2', '0.0.0+26.4.cardboard').replace('26.2', '26.4') }
+        }
+    }
+    from(compileICommonWorld.flatMap { it.destinationDirectory })
+}
+dependencies { runtimeOnly files(iCommon264) }
+tasks.named('jar') { dependsOn(iCommon264) }
+loom.nestJars(tasks.named("jar"), files(iCommon264))
 
 def reproducibleJar = tasks.register('reproducibleJar', Zip) {
     group = 'build'

@@ -166,8 +166,9 @@ public final class BrigadierArgumentProbes {
             require(parse(ArgumentTypes.world(), world.getKey().toString()) == world, "World did not resolve through the active server");
             syntax(() -> parse(ArgumentTypes.world(), "minecraft:cardboard_argument_missing"));
             require(parse(ArgumentTypes.resource(RegistryKey.BIOME), "minecraft:plains") == org.bukkit.block.Biome.PLAINS, "Registry value conversion failed");
-            var typed = parse(ArgumentTypes.resourceKey(RegistryKey.ITEM), "example:unregistered");
-            require(typed.key().asString().equals("example:unregistered") && typed.registryKey().equals(RegistryKey.ITEM), "Typed key identity changed");
+            var typed = parse(ArgumentTypes.resourceKey(RegistryKey.ITEM), "minecraft:ice_ball");
+            syntax(() -> parse(ArgumentTypes.resourceKey(RegistryKey.ITEM), "example:unregistered"));
+            require(typed.key().asString().equals("minecraft:ice_ball") && typed.registryKey().equals(RegistryKey.ITEM), "Typed key identity changed");
             syntax(() -> parse(ArgumentTypes.resource(RegistryKey.ITEM), "minecraft:cardboard_argument_missing"));
             var mod = new NamespacedKey("cardboard_port263_fixture", "probe");
             if (Registry.ITEM.get(mod) != null) require(parse(ArgumentTypes.resource(RegistryKey.ITEM), mod.toString()) == Registry.ITEM.get(mod), "Mod registry entry became vanilla or null");

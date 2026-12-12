@@ -24,9 +24,9 @@ public class TridentItemMixin {
         target = "Lnet/minecraft/world/entity/player/Player;push(DDD)V"))
     private void cardboard$riptide(ItemStack stack, Level level, LivingEntity user, int ticks,
             CallbackInfoReturnable<Boolean> cir,
-            @com.llamalad7.mixinextras.sugar.Local(ordinal = 0) double x,
-            @com.llamalad7.mixinextras.sugar.Local(ordinal = 1) double y,
-            @com.llamalad7.mixinextras.sugar.Local(ordinal = 2) double z) {
+            @com.llamalad7.mixinextras.sugar.Local(index = 11) float x,
+            @com.llamalad7.mixinextras.sugar.Local(index = 12) float y,
+            @com.llamalad7.mixinextras.sugar.Local(index = 13) float z) {
         if (level.isClientSide()) return;
         var event = new PlayerRiptideEvent((Player) user.getBukkitEntity(), CraftItemStack.asCraftMirror(stack),
                 new org.bukkit.util.Vector(x, y, z));

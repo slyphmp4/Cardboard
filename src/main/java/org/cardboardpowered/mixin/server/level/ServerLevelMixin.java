@@ -74,7 +74,7 @@ public class ServerLevelMixin extends LevelMixin implements ServerLevelBridge {
     		LevelStorageSource.LevelStorageAccess convertable_conversionsession,
     		ServerLevelData iworlddataserver, ResourceKey<Level> resourcekey,
     		LevelStem worlddimension, // WorldGenerationProgressListener worldloadlistener,
-    		boolean flag, long i2, List<CustomSpawner> list, boolean flag1,
+    		List<CustomSpawner> list, boolean flag1,
     		CallbackInfo ci
     	) {
 		
