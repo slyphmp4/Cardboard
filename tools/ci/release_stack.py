@@ -7,7 +7,6 @@ import shutil
 import subprocess
 import sys
 import time
-import zipfile
 
 import direct_client as client
 import port263_hardening as harness
@@ -21,15 +20,7 @@ def install(folder, name):
     folder.mkdir(exist_ok=True)
     artifact = LOCK[name]
     jar = folder / (name + '.jar')
-    if name == 'TAB':
-        archive = folder.parent / 'tab-build.zip'
-        harness.download(artifact['url'], archive, 'sha256', artifact['sha256'])
-        with zipfile.ZipFile(archive) as build:
-            print('TAB build', artifact['commit'], build.namelist(), flush=True)
-            selected, = [f for f in build.namelist() if f.endswith('.jar') and '1.20.5' not in f]
-            jar.write_bytes(build.read(selected))
-    else:
-        harness.download(artifact['url'], jar, 'sha256', artifact['sha256'])
+    harness.download(artifact['url'], jar, 'sha256', artifact['sha256'])
     print('INSTALLED', name, artifact['sha256'], flush=True)
 
 

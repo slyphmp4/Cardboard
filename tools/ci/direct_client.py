@@ -42,6 +42,19 @@ async def ping():
         await writer.wait_closed()
 
 
+async def initial_ping(profile):
+    # Vanilla can log Done before the first status response is available.
+    # Retry only an empty read during that baseline's initial handshake.
+    for attempt in range(5):
+        try:
+            return await ping()
+        except asyncio.IncompleteReadError as error:
+            if profile != 'vanilla' or error.partial or error.expected != 1 or attempt == 4:
+                raise
+            print('Waiting for vanilla to serve its first status packet', flush=True)
+            await asyncio.sleep(0.25)
+
+
 def provision(directory, profile):
     directory.mkdir(parents=True, exist_ok=False)
     client = CLIENT / ('run-' + profile)
@@ -106,7 +119,7 @@ def run(profile):
     launcher = provision(directory, profile)
     server, output = harness.start(directory, 'join', shutil.which('java'), launcher)
     try:
-        asyncio.run(asyncio.wait_for(ping(), 12))
+        asyncio.run(asyncio.wait_for(initial_ping(profile), 12))
         client = connect(profile, client_log)
         log = console.read_text(errors='replace')
         if sum('DirectGuest' in line and 'logged in with entity id' in line for line in log.splitlines()) != 2:
