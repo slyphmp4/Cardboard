@@ -183,6 +183,10 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
             var entity = world.spawnEntity(location.clone().add(0, 2, 0), Registry.ENTITY_TYPE.get(key), false);
             entity.setPersistent(true);
             ((org.bukkit.entity.LivingEntity) entity).setRemoveWhenFarAway(false);
+            require(entity.getEntitySpawnReason() == org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CUSTOM,
+                    "Unexpected mod entity spawn reason before save");
+            entity.setFreezeTicks(19);
+            entity.lockFreezeTicks(true);
             var fixture = Class.forName("org.cardboardpowered.test.Port263Fixture");
             var craft = Class.forName("org.bukkit.craftbukkit.inventory.CraftItemStack");
             var stack = (ItemStack) craft.getMethod("asBukkitCopy", Class.forName("net.minecraft.world.item.ItemStack"))
@@ -198,6 +202,10 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
             require(block.getType().getKey().equals(key), "Saved mod block did not survive restart");
             var entity = Bukkit.getEntity(java.util.UUID.fromString(values.get("uuid").getAsString()));
             require(entity != null && entity.isValid() && entity.getType().getKey().equals(key), "Saved mod entity did not survive restart");
+            require(entity.getEntitySpawnReason() == org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CUSTOM,
+                    "Lost mod entity spawn reason on restart");
+            require(entity.isFreezeTickingLocked() && entity.getFreezeTicks() == 19,
+                    "Lost mod entity freeze lock or ticks on restart");
             var item = ItemStack.deserializeBytes(Files.readAllBytes(getDataFolder().toPath().resolve("persist-item.nbt")));
             var craft = Class.forName("org.bukkit.craftbukkit.inventory.CraftItemStack");
             var restored = craft.getMethod("asNMSCopy", ItemStack.class).invoke(null, item);

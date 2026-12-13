@@ -140,7 +140,7 @@ public final class Port263Probe extends JavaPlugin {
             require(dispenser.dispense() && events.calls == 1, "Expected a single cancelled dispense event");
             require(inventory.getItem(0).getAmount() == 2, "Cancelled dispense consumed an item");
             require(events.launches == 0 && world.getNearbyEntitiesByType(org.bukkit.entity.Snowball.class, block.getLocation(), 3).isEmpty(),
-                    "Cancelled dispense spawned an snowball");
+                    "Cancelled dispense spawned a snowball");
             events.cancel = false;
             require(dispenser.dispense() && events.calls == 2, "Expected a single successful dispense event");
             require(inventory.getItem(0).getAmount() == 1, "Incorrect successful dispense count");
