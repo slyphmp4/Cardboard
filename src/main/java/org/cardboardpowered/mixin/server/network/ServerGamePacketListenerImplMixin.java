@@ -8,11 +8,8 @@ import org.cardboardpowered.bridge.server.level.ServerPlayerGameModeBridge;
 import me.isaiah.common.cmixin.IMixinEntity;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.Connection;
-import net.minecraft.network.DisconnectionDetails;
-import net.minecraft.network.PacketSendListener;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.PacketUtils;
-import net.minecraft.network.protocol.common.ClientboundDisconnectPacket;
 import net.minecraft.network.protocol.common.ServerboundResourcePackPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
 import net.minecraft.network.protocol.game.ClientboundSetHeldSlotPacket;
@@ -148,44 +145,27 @@ public abstract class ServerGamePacketListenerImplMixin extends ServerCommonPack
 
     @Override
     public boolean isDisconnected() {
-
-    	return !connection.isConnected();
-
-    	// return player.isDisconnected(); // TODO
+        return !this.connection.isConnected();
     }
-    
-    /*
-    public final boolean isDisconnected1() {
-        return !this.player.joining && !this.connection.isOpen() || this.processedDisconnect;
-    }
-    */
 
-    /**
-     * @author BukkitFabric
-     * @reason PlayerKickEvent
-     */
     @Override
     public void disconnect(Component reason) {
-        String leaveMessage = ChatFormatting.YELLOW +
-                "" + this.player.getDisplayName() + " left the game.";
+        // A fast reconnect can evict an old session after its channel has closed.
+        // The network tick will finish removing that player.
+        if (!this.connection.isConnected()) return;
 
-        PlayerKickEvent event = new PlayerKickEvent(CraftServer.INSTANCE.getPlayer(this.player), reason.getString(), leaveMessage);
-
-        if (CraftServer.INSTANCE.getServer().isRunning())
+        String original = reason.getString();
+        String leaveMessage = ChatFormatting.YELLOW + this.player.getDisplayName().getString() + " left the game.";
+        PlayerKickEvent event = new PlayerKickEvent(getPlayer(), original, leaveMessage);
+        if (this.server.isRunning()) {
             CraftServer.INSTANCE.getPluginManager().callEvent(event);
+        }
+        if (event.isCancelled() || !this.connection.isConnected()) return;
 
-        if (event.isCancelled()) return;
-
-        reason = Component.nullToEmpty(event.getReason());
-        final Component reason_final = reason;
-
-        ServerGamePacketListenerImplBridge im = (ServerGamePacketListenerImplBridge) get();
-        im.cb_get_connection().send(new ClientboundDisconnectPacket(reason), PacketSendListener.thenRun(() -> im.cb_get_connection().disconnect(reason_final)));
-        get().onDisconnect(new DisconnectionDetails(reason));
-        //im.cb_get_connection().disableAutoRead();
-        im.cb_get_connection().setReadOnly();
-        
-        CraftServer.server.executeBlocking(im.cb_get_connection()::handleDisconnection);
+        // Only the native connection lifecycle may call onDisconnect. Calling it
+        // here too would broadcast a second leave and fire PlayerQuitEvent twice.
+        String updated = event.getReason();
+        super.disconnect(original.equals(updated) ? reason : Component.nullToEmpty(updated));
     }
 
     @Override

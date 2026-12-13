@@ -49,27 +49,30 @@ public abstract class AbstractProjectile extends CraftEntity implements Projecti
 
 	@Override
 	public boolean canHitEntity(org.bukkit.entity.Entity entity) {
-		//return this.getHandle().canHitEntityPublic(((CraftEntity) entity).getHandle()); // TODO
-		return this.getHandle().isPickable();
+		return this.getHandle().canHitEntity(((CraftEntity) entity).getHandle());
 	}
 
 	@Override
 	public void hitEntity(org.bukkit.entity.Entity entity) {
-		//this.getHandle().preHitTargetOrDeflectSelf(new net.minecraft.world.phys.EntityHitResult(((CraftEntity) entity).getHandle()));
-		// TODO
+		this.getHandle().hitTargetOrDeflectSelf(new net.minecraft.world.phys.EntityHitResult(((CraftEntity) entity).getHandle()));
 	}
 
 	@Override
 	public void hitEntity(org.bukkit.entity.Entity entity, org.bukkit.util.Vector vector) {
-		// TODO
-		//this.getHandle().preHitTargetOrDeflectSelf(new net.minecraft.world.phys.EntityHitResult(((CraftEntity) entity).getHandle(), new net.minecraft.world.phys.Vec3(vector.getX(), vector.getY(), vector.getZ())));
+		vector.checkFinite();
+		var point = new net.minecraft.world.phys.Vec3(vector.getX(), vector.getY(), vector.getZ());
+		this.getHandle().hitTargetOrDeflectSelf(new net.minecraft.world.phys.EntityHitResult(((CraftEntity) entity).getHandle(), point));
 	}
 
 	@Override
 	public final org.bukkit.projectiles.ProjectileSource getShooter() {
-		//this.getHandle().refreshProjectileSource(true); // Paper - Refresh ProjectileSource for projectiles // TODO
-		return ((EntityBridge)this.getHandle()).getProjectileSourceBukkit();
-    }
+		var projectile = (EntityBridge) this.getHandle();
+		if (projectile.getProjectileSourceBukkit() == null && this.getHandle().getOwner() instanceof EntityBridge owner
+				&& owner.getBukkitEntity() instanceof org.bukkit.projectiles.ProjectileSource source) {
+			projectile.setProjectileSourceBukkit(source);
+		}
+		return projectile.getProjectileSourceBukkit();
+	}
 
 	@Override
 	public final void setShooter(org.bukkit.projectiles.ProjectileSource shooter) {

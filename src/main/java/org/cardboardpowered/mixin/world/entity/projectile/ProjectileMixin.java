@@ -26,17 +26,30 @@ public class ProjectileMixin extends EntityMixin {
     	cb$refreshProjectileSource(false);
     }
 
-    @Inject(at = @At("HEAD"), method = "onHit")
-    public void fireProjectileHitEvent(HitResult hitResult, CallbackInfo ci) {
-        // ThrowableProjectile.tick runs hit detection on the client too
-        if (((Projectile)(Object)this).level().isClientSide()) return;
-        CraftEventFactory.callProjectileHitEvent((Projectile)(Object)this, hitResult);
+    @org.spongepowered.asm.mixin.Unique private boolean cardboard$cancelledHit;
+
+    @Inject(method = "hitTargetOrDeflectSelf", at = @At("HEAD"), cancellable = true)
+    private void cardboard$beforeHit(HitResult result,
+            org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<net.minecraft.world.entity.projectile.ProjectileDeflection> cir) {
+        Projectile projectile = (Projectile) (Object) this;
+        if (projectile.level().isClientSide()) return;
+        var event = CraftEventFactory.callProjectileHitEvent(projectile, result);
+        this.cardboard$cancelledHit = event != null && event.isCancelled();
+        if (this.cardboard$cancelledHit && result.getType() == HitResult.Type.ENTITY) {
+            cir.setReturnValue(net.minecraft.world.entity.projectile.ProjectileDeflection.NONE);
+        }
     }
 
     @Shadow
-    public void onHitBlock(BlockHitResult blockHitResult) {
+    protected void onHitBlock(BlockHitResult hit) {
+        throw new AssertionError("Mixin shadow");
     }
-    
+
+    @Inject(method = "onHitBlock", at = @At("HEAD"), cancellable = true)
+    private void cardboard$blockHit(BlockHitResult hit, CallbackInfo ci) {
+        if (this.cardboard$cancelledHit) ci.cancel();
+    }
+
     private void cb$refreshProjectileSource(boolean fillCache) {
         CraftEntity craftEntity;
         Entity owner;

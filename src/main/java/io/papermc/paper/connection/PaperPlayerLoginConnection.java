@@ -50,7 +50,9 @@ public class PaperPlayerLoginConnection extends ReadablePlayerCookieConnectionIm
 	}
 
 	public InetSocketAddress getClientAddress() {
-		return (InetSocketAddress)packetListener_connection().channel.remoteAddress();
+		SocketAddress remote = packetListener_connection().channel.remoteAddress();
+        return remote instanceof InetSocketAddress inet ? inet
+                : new InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), 0);
 	}
 
 	@Nullable

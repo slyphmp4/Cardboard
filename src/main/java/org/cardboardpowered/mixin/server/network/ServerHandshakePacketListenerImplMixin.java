@@ -1,56 +1,61 @@
 package org.cardboardpowered.mixin.server.network;
 
-import org.cardboardpowered.bridge.network.ConnectionBridge;
-import org.cardboardpowered.bridge.server.network.ServerLoginPacketListenerImplBridge;
-
-import me.isaiah.common.GameVersion;
+import com.google.common.net.InetAddresses;
+import com.google.gson.Gson;
+import com.mojang.authlib.properties.Property;
+import java.net.InetSocketAddress;
+import java.util.UUID;
 import net.minecraft.network.Connection;
-import net.minecraft.network.protocol.handshake.ClientIntent;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.handshake.ClientIntentionPacket;
 import net.minecraft.server.network.ServerHandshakePacketListenerImpl;
 import net.minecraft.server.network.ServerLoginPacketListenerImpl;
+import org.cardboardpowered.bridge.network.ConnectionBridge;
+import org.cardboardpowered.bridge.server.network.ServerLoginPacketListenerImplBridge;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import java.util.UUID;
-
 @Mixin(ServerHandshakePacketListenerImpl.class)
-public class ServerHandshakePacketListenerImplMixin {
+public abstract class ServerHandshakePacketListenerImplMixin {
+    @Unique private static final Gson CARDBOARD_GSON = new Gson();
+    @Shadow @Final private Connection connection;
 
-    private static final com.google.gson.Gson gson = new com.google.gson.Gson(); // Spigot
-
-    @Shadow
-    public Connection connection;
-
-    @Inject(at = @At("TAIL"), method = "handleIntention")
-    public void onHandshake_Bungee(ClientIntentionPacket packet, CallbackInfo ci) {
-    	if (packet.intention() == ClientIntent.LOGIN) {
-            GameVersion ver = GameVersion.INSTANCE;
-
-            if (packet.protocolVersion() > ver.getProtocolVersion()) {
-            } else if (packet.protocolVersion() < ver.getProtocolVersion()) {
-            } else {
-                if (org.spigotmc.SpigotConfig.bungee) {
-                    String[] split = packet.hostName.split("\00");
-                    if ( split.length == 3 || split.length == 4 ) {
-                       // TODO 1.17ify packethandshakinginsetprotocol.address = split[0];
-                        connection.address = new java.net.InetSocketAddress(split[1], ((java.net.InetSocketAddress) connection.getRemoteAddress()).getPort());
-                        ((ConnectionBridge)connection).setSpoofedUUID(fromString( split[2] ));
-                    } else {
-                        return;
-                    }
-                    if ( split.length == 4 ) ((ConnectionBridge)connection).setSpoofedProfile(gson.fromJson(split[3], com.mojang.authlib.properties.Property[].class));
+    // Vanilla has already checked the protocol and the transfer policy. A failed
+    // handshake never installs a login listener. Keep the host parameters intact.
+    @Inject(method = "handleIntention", at = @At("RETURN"))
+    private void cardboard$loginHost(ClientIntentionPacket packet, CallbackInfo ci) {
+        if (!(this.connection.getPacketListener() instanceof ServerLoginPacketListenerImpl login)) return;
+        String host = packet.hostName();
+        if (org.spigotmc.SpigotConfig.bungee) {
+            // Legacy forwarding must only be enabled on a proxy-only backend.
+            try {
+                String[] parts = host.split("\0", -1);
+                if (parts.length != 3 && parts.length != 4) throw new IllegalArgumentException();
+                var address = InetAddresses.forString(parts[1]);
+                var uuid = UUID.fromString(parts[2].replaceFirst(
+                        "^([0-9a-fA-F]{8})([0-9a-fA-F]{4})([0-9a-fA-F]{4})([0-9a-fA-F]{4})([0-9a-fA-F]{12})$",
+                        "$1-$2-$3-$4-$5"));
+                Property[] properties = parts.length == 4 ? CARDBOARD_GSON.fromJson(parts[3], Property[].class) : new Property[0];
+                if (properties == null || java.util.Arrays.stream(properties).anyMatch(
+                        p -> p == null || p.name() == null || p.value() == null)
+                        || !(this.connection.getRemoteAddress() instanceof InetSocketAddress remote)) {
+                    throw new IllegalArgumentException();
                 }
-                ((ServerLoginPacketListenerImplBridge)((ServerLoginPacketListenerImpl) this.connection.getPacketListener())).setHostname(packet.hostName + ":" + packet.port()); // Bukkit - set hostname
+                var bridge = (ConnectionBridge) this.connection;
+                bridge.setSpoofedUUID(uuid);
+                bridge.setSpoofedProfile(properties);
+                this.connection.address = new InetSocketAddress(address, remote.getPort());
+                host = parts[0];
+            } catch (IllegalArgumentException | com.google.gson.JsonParseException invalid) {
+                login.disconnect(Component.literal("This server requires valid proxy forwarding."));
+                return;
             }
         }
+        ((ServerLoginPacketListenerImplBridge) login).setHostname(host + ":" + packet.port());
     }
-
-    private UUID fromString(final String input) {
-        return UUID.fromString(input.replaceFirst("(\\w{8})(\\w{4})(\\w{4})(\\w{4})(\\w{12})", "$1-$2-$3-$4-$5"));
-    }
-
 }

@@ -37,11 +37,15 @@ class KostiaFedP0ParityTest {
     }
 
     @Test
-    void loginFinishedPacketUsesServerSessionId() throws Exception {
+    void vanillaOwnsSessionIdAndCompression() throws Exception {
         String source = source("src/main/java/org/cardboardpowered/mixin/server/network/ServerLoginPacketListenerImplMixin.java");
 
-        assertTrue(source.contains("new ClientboundLoginFinishedPacket(profile, this.server.getConnection().getSessionId())"));
-        assertFalse(source.contains("new ClientboundLoginFinishedPacket(profile, java.util.UUID.randomUUID())"));
+        assertTrue(source.contains("verifyLoginAndFinishConnectionSetup"));
+        assertTrue(source.contains("PlayerList;canPlayerLogin"));
+        assertFalse(source.contains("new ClientboundLoginFinishedPacket"));
+        assertFalse(source.contains("new ClientboundLoginCompressionPacket"));
+        assertFalse(source.contains("setupCompression("));
+        assertFalse(source.contains("@Overwrite"));
     }
 
     @Test

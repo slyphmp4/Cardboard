@@ -26,6 +26,14 @@ public interface EntityBridge {
 
     ProjectileSource getProjectileSourceBukkit();
 
+    org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason cardboard$getSpawnReason();
+
+    void cardboard$setSpawnReason(org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason reason);
+
+    boolean cardboard$isFreezeLocked();
+
+    void cardboard$lockFreezeTicks(boolean locked);
+
     boolean isValidBF();
 
     void setValid(boolean b);
