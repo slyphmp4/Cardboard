@@ -1,13 +1,23 @@
 package org.cardboardpowered.mixin.world.entity;
 
 import com.llamalad7.mixinextras.sugar.Local;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Share;
+import com.llamalad7.mixinextras.sugar.ref.LocalRef;
+import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.core.Holder;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffectInstance;
+import org.bukkit.craftbukkit.potion.CraftPotionUtil;
+import org.bukkit.craftbukkit.damage.CraftDamageSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.item.ItemEntity;
 import org.bukkit.craftbukkit.CraftServer;
 import org.bukkit.craftbukkit.event.CraftEventFactory;
 import org.cardboardpowered.bridge.world.entity.EntityBridge;
 import org.cardboardpowered.bridge.world.entity.LivingEntityBridge;
-import org.cardboardpowered.bridge.server.level.ServerPlayerBridge;
 import org.bukkit.Bukkit;
 import org.bukkit.craftbukkit.attribute.CraftAttributeMap;
 import org.bukkit.craftbukkit.inventory.CraftItemStack;
@@ -24,7 +34,6 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -63,7 +72,13 @@ public abstract class LivingEntityMixin extends EntityMixin implements LivingEnt
     @Shadow
     private AttributeMap attributes;
 
-    private boolean PICE_canceled = false;
+    @org.spongepowered.asm.mixin.Unique private boolean cardboard$drinkingPotion;
+
+    @Override @org.spongepowered.asm.mixin.gen.Invoker("completeUsingItem")
+    public abstract void cardboard$completeUsingItem();
+
+    @Override @org.spongepowered.asm.mixin.gen.Accessor("useItemRemaining")
+    public abstract void cardboard$setUseItemRemaining(int ticks);
     // private CardboardAttributable craftAttributes;
     private CraftAttributeMap craftAttributes;
 
@@ -86,47 +101,42 @@ public abstract class LivingEntityMixin extends EntityMixin implements LivingEnt
         this.cardboard$bukkitPickUpLoot = pickup;
     }
 
-    /**
-     * Fire Bukkit's damage event before LivingEntity mutates health, armor,
-     * invulnerability timers or knockback state. This intentionally keeps the
-     * first parity pass small: cancellation is authoritative, and the common
-     * entity/projectile damager forms are represented by
-     * EntityDamageByEntityEvent (which also reaches EntityDamageEvent
-     * listeners through the inherited handler list).
-     */
-    @Inject(method = "hurtServer", at = @At("HEAD"), cancellable = true)
-    private void cardboard$entityDamageEvent(ServerLevel level, DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
-        // The void-specific wrapper emits one VOID event and applies its edited amount.
-        if (source.is(net.minecraft.world.damagesource.DamageTypes.FELL_OUT_OF_WORLD)) return;
-        org.bukkit.entity.Entity damagee = this.getBukkitEntity();
-        Entity direct = source.getDirectEntity();
-        Entity causing = source.getEntity();
-
+    // A projectile and its shooter must remain distinguishable in the damage source.
+    @WrapMethod(method = "hurtServer")
+    private boolean cardboard$entityDamageEvent(ServerLevel level, DamageSource source, float amount,
+                                                 Operation<Boolean> original) {
+        var victim = this.getBukkitEntity();
+        var direct = source.getDirectEntity();
+        var damager = direct != null ? direct : source.getEntity();
         EntityDamageEvent.DamageCause cause;
-        if (direct instanceof Projectile) {
+        if (source.is(DamageTypes.FELL_OUT_OF_WORLD)) {
+            cause = EntityDamageEvent.DamageCause.VOID;
+        } else if (source.is(DamageTypes.FREEZE)) {
+            cause = EntityDamageEvent.DamageCause.FREEZE;
+        } else if (direct instanceof Projectile) {
             cause = EntityDamageEvent.DamageCause.PROJECTILE;
-        } else if (causing != null) {
+        } else if (source.getEntity() != null) {
             cause = EntityDamageEvent.DamageCause.ENTITY_ATTACK;
         } else {
             cause = EntityDamageEvent.DamageCause.CUSTOM;
         }
 
-        EntityDamageEvent event;
-        Entity damager = direct != null ? direct : causing;
-        if (damager != null) {
-            event = new EntityDamageByEntityEvent(
-                    ((EntityBridge) damager).getBukkitEntity(),
-                    damagee,
-                    cause,
-                    amount
-            );
-        } else {
-            event = new EntityDamageEvent(damagee, cause, amount);
-        }
-
+        var bukkitSource = new CraftDamageSource(source);
+        var event = damager == null
+                ? new EntityDamageEvent(victim, cause, bukkitSource, amount)
+                : new EntityDamageByEntityEvent(((EntityBridge) damager).getBukkitEntity(), victim, cause, bukkitSource, amount);
         Bukkit.getPluginManager().callEvent(event);
-        if (event.isCancelled()) {
-            cir.setReturnValue(false);
+        if (event.isCancelled()) return false;
+        // Death listeners execute inside hurtServer. Restore the last accepted
+        // cause when vanilla or another mod rejects the hit.
+        var previous = victim.getLastDamageCause();
+        victim.setLastDamageCause(event);
+        boolean accepted = false;
+        try {
+            accepted = original.call(level, source, (float) event.getDamage());
+            return accepted;
+        } finally {
+            if (!accepted && victim.getLastDamageCause() == event) victim.setLastDamageCause(previous);
         }
     }
 
@@ -146,34 +156,42 @@ public abstract class LivingEntityMixin extends EntityMixin implements LivingEnt
         }
     }
 
-    @Redirect(at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/ItemStack;finishUsingItem(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/LivingEntity;)Lnet/minecraft/world/item/ItemStack;"), 
-            method = "completeUsingItem")
-    public ItemStack doBukkitEvent_PlayerItemConsumeEvent(ItemStack s, Level w, LivingEntity e) {
-        PICE_canceled = false;
-        if (get() instanceof ServerPlayer) {
-            org.bukkit.inventory.ItemStack craftItem = CraftItemStack.asBukkitCopy(get().useItem);
-            PlayerItemConsumeEvent event = new PlayerItemConsumeEvent((Player) ((ServerPlayerBridge)((ServerPlayer) get())).getBukkitEntity(), craftItem);
-            Bukkit.getServer().getPluginManager().callEvent(event);
-
-            if (event.isCancelled()) {
-                ((Player)((ServerPlayerBridge)((ServerPlayer) get())).getBukkitEntity()).updateInventory();
-                ((CraftPlayer)((ServerPlayerBridge)((ServerPlayer) get())).getBukkitEntity()).updateScaledHealth();
-                PICE_canceled = true;
-                return null;
-            }
-            return (craftItem.equals(event.getItem())) ? get().useItem.finishUsingItem(get().level(), get()) : CraftItemStack.asNMSCopy(event.getItem()).finishUsingItem(get().level(), get());
-        } else return get().useItem.finishUsingItem(get().level(), get());
-    }
-
-    @Inject(at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;setItemInHand(Lnet/minecraft/world/InteractionHand;Lnet/minecraft/world/item/ItemStack;)V"),
-            method = "completeUsingItem", cancellable = true)
-    public void doBukkitEvent_PlayerItemConsumeEvent_FixCancel(CallbackInfo ci) {
-        if (PICE_canceled) {
+    @Inject(method = "completeUsingItem", cancellable = true, at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/item/ItemStack;finishUsingItem(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/LivingEntity;)Lnet/minecraft/world/item/ItemStack;"))
+    private void cardboard$beforeConsumption(CallbackInfo ci, @Share("cardboardConsume") LocalRef<PlayerItemConsumeEvent> state) {
+        if (!(this.get() instanceof ServerPlayer player)) return;
+        var bukkit = (CraftPlayer) this.getBukkitEntity();
+        var event = new PlayerItemConsumeEvent(bukkit, CraftItemStack.asBukkitCopy(player.getUseItem()),
+                org.bukkit.craftbukkit.CraftEquipmentSlot.getHand(player.getUsedItemHand()));
+        Bukkit.getPluginManager().callEvent(event);
+        if (event.isCancelled()) {
+            player.stopUsingItem();
+            bukkit.updateInventory();
+            bukkit.updateScaledHealth();
             ci.cancel();
             return;
         }
+        state.set(event);
     }
-    
+
+    @WrapOperation(method = "completeUsingItem", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/item/ItemStack;finishUsingItem(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/LivingEntity;)Lnet/minecraft/world/item/ItemStack;"))
+    private ItemStack cardboard$finishConsumption(ItemStack stack, Level level, LivingEntity user, Operation<ItemStack> original,
+            @Share("cardboardConsume") LocalRef<PlayerItemConsumeEvent> state) {
+        var event = state.get();
+        if (event != null && !CraftItemStack.asBukkitCopy(stack).equals(event.getItem())) {
+            stack = CraftItemStack.asNMSCopy(event.getItem());
+        }
+        boolean previous = this.cardboard$drinkingPotion;
+        this.cardboard$drinkingPotion = stack.is(net.minecraft.world.item.Items.POTION);
+        try {
+            var result = original.call(stack, level, user);
+            return event != null && event.getReplacement() != null ? CraftItemStack.asNMSCopy(event.getReplacement()) : result;
+        } finally {
+            this.cardboard$drinkingPotion = previous;
+        }
+    }
+
     @Shadow
     public void dropEquipment( ServerLevel world) {
     	// Shadowed
@@ -231,6 +249,62 @@ public abstract class LivingEntityMixin extends EntityMixin implements LivingEnt
     	}
         
         return 0;
+    }
+
+    @WrapOperation(method = "aiStep", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/LivingEntity;setTicksFrozen(I)V"))
+    private void cardboard$naturalThaw(LivingEntity entity, int ticks, Operation<Void> original) {
+        if (!this.cardboard$isFreezeLocked()) original.call(entity, ticks);
+    }
+
+    // Consume the caller's cause before any plugin callbacks. Nested changes
+    // must not inherit the cause of the outer event.
+    @WrapMethod(method = "addEffect(Lnet/minecraft/world/effect/MobEffectInstance;Lnet/minecraft/world/entity/Entity;)Z")
+    private boolean cardboard$effectAdded(MobEffectInstance effect, @Nullable Entity source, Operation<Boolean> original) {
+        var cause = this.bukkitCause;
+        this.bukkitCause = null;
+        var self = this.get();
+        if (!(self.level() instanceof ServerLevel level) || !level.getServer().isSameThread() || !this.isValidBF()) {
+            return original.call(effect, source);
+        }
+        if (!self.canBeAffected(effect)) return false;
+        if (cause == null) {
+            if (source == null && this.cardboard$drinkingPotion) {
+                cause = EntityPotionEffectEvent.Cause.POTION_DRINK;
+            } else if (source instanceof net.minecraft.world.entity.projectile.arrow.AbstractArrow) {
+                cause = EntityPotionEffectEvent.Cause.ARROW;
+            } else {
+                cause = EntityPotionEffectEvent.Cause.UNKNOWN;
+            }
+        }
+        var previous = self.getEffect(effect.getEffect());
+        boolean override = previous != null && new MobEffectInstance(previous).update(effect);
+        var event = new EntityPotionEffectEvent(
+                (org.bukkit.entity.LivingEntity) this.getBukkitEntity(),
+                previous == null ? null : CraftPotionUtil.toBukkit(previous), CraftPotionUtil.toBukkit(effect),
+                source == null ? null : ((EntityBridge) source).getBukkitEntity(), cause,
+                previous == null ? EntityPotionEffectEvent.Action.ADDED : EntityPotionEffectEvent.Action.CHANGED, override);
+        Bukkit.getPluginManager().callEvent(event);
+        if (event.isCancelled() || (override && !event.isOverride())) return false;
+        return original.call(effect, source);
+    }
+
+    @WrapMethod(method = "removeEffect(Lnet/minecraft/core/Holder;)Z")
+    private boolean cardboard$effectRemoved(Holder<MobEffect> type, Operation<Boolean> original) {
+        var cause = this.bukkitCause;
+        this.bukkitCause = null;
+        var self = this.get();
+        if (self.level() instanceof ServerLevel level && level.getServer().isSameThread() && this.isValidBF()) {
+            var previous = self.getEffect(type);
+            if (previous != null) {
+                var event = new EntityPotionEffectEvent(
+                        (org.bukkit.entity.LivingEntity) this.getBukkitEntity(), CraftPotionUtil.toBukkit(previous), null, null,
+                        cause == null ? EntityPotionEffectEvent.Cause.UNKNOWN : cause, EntityPotionEffectEvent.Action.REMOVED, false);
+                Bukkit.getPluginManager().callEvent(event);
+                if (event.isCancelled()) return false;
+            }
+        }
+        return original.call(type);
     }
 
     @Override

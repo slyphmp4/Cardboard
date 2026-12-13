@@ -1,7 +1,9 @@
 package org.cardboardpowered.mixin.server.network;
 
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import java.net.InetAddress;
 import java.util.List;
+import net.minecraft.network.Connection;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerConnectionListener;
 import org.spongepowered.asm.mixin.Final;
@@ -12,6 +14,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import org.cardboardpowered.bridge.network.ConnectionBridge;
 import org.cardboardpowered.bridge.server.network.ServerConnectionListenerBridge;
 
 import io.netty.channel.ChannelFuture;
@@ -20,6 +23,15 @@ import io.netty.channel.ChannelFuture;
 public class ServerConnectionListenerMixin implements ServerConnectionListenerBridge {
 
     @Shadow @Final private MinecraftServer server;
+
+    // The channel may close inside Connection.tick(), which runs the disconnect
+    // callback immediately. The next listener tick must still remove the entry,
+    // but only owns the callback if it has not already run.
+    @WrapWithCondition(method = "tick", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/network/Connection;handleDisconnection()V"))
+    private boolean cardboard$finishDisconnectOnce(Connection connection) {
+        return !((ConnectionBridge) connection).cardboard$hasHandledDisconnection();
+    }
 
     @Inject(method = "tick", at = @At("HEAD"))
     private void cardboard$configurationCallbacks(CallbackInfo ci) {

@@ -26,7 +26,7 @@ public class CraftJukebox extends CraftBlockEntityState<JukeboxBlockEntity> impl
 
     @Override
     public JukeboxInventory getSnapshotInventory() {
-        return new CraftInventoryJukebox(this.getSnapshot());
+        return new CraftInventoryJukebox(this.getSnapshot(), this);
     }
 
     @Override

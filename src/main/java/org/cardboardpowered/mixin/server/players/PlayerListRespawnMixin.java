@@ -81,24 +81,11 @@ public abstract class PlayerListRespawnMixin {
             Entity.RemovalReason removalReason,
             CallbackInfoReturnable<ServerPlayer> cir
     ) {
-        /*
-         * ServerPlayerBridge#reset() is declared by Cardboard but has no concrete
-         * implementation on 26.2, so invoking it currently throws
-         * AbstractMethodError. Do not call it here.
-         *
-         * Unlike vanilla's freshly-created respawn player, this object still holds
-         * the dead player's XP fields. Clear them on an ordinary death respawn so
-         * the XP already dropped into the world cannot also survive on the player.
-         * keepInventory is the vanilla respawn flag; when it is true, vanilla keeps
-         * the player's XP as well.
-         */
+        // The reused entity carries the outcome of PlayerDeathEvent. The boolean
+        // respawn argument also covers non-death transitions such as End travel.
         if (removalReason == Entity.RemovalReason.KILLED && !keepInventory) {
-            player.experienceLevel = 0;
-            player.totalExperience = 0;
-            player.experienceProgress = 0.0F;
-            player.lastSentExp = -1;
+            ((ServerPlayerBridge) player).reset();
         }
-
         player.unsetRemoved();
         player.setShiftKeyDown(false);
     }

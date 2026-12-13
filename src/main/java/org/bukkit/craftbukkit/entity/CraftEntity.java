@@ -489,13 +489,12 @@ public abstract class CraftEntity implements org.bukkit.entity.Entity {
 
     @Override
     public boolean isFreezeTickingLocked() {
-        //return this.entity.freezeLocked; // TODO
-        return false;
+        return ((EntityBridge) this.getHandle()).cardboard$isFreezeLocked();
     }
 
     @Override
     public void lockFreezeTicks(boolean locked) {
-        //this.entity.freezeLocked = locked; // TODO
+        ((EntityBridge) this.getHandle()).cardboard$lockFreezeTicks(locked);
     }
 
     @Override
@@ -1293,8 +1292,7 @@ public abstract class CraftEntity implements org.bukkit.entity.Entity {
 
     @Override
     public org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason getEntitySpawnReason() {
-        //return this.getHandle().spawnReason; // TODO
-        return CreatureSpawnEvent.SpawnReason.DEFAULT;
+        return ((EntityBridge) this.getHandle()).cardboard$getSpawnReason();
     }
 
     @Override

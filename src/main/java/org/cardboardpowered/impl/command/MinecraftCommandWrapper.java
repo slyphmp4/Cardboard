@@ -59,9 +59,9 @@ public final class MinecraftCommandWrapper extends BukkitCommand {
             return true;
         }
 
-        this.dispatcher.performPrefixedCommand(
+        source.getServer().getCommands().performPrefixedCommand(
                 source,
-                this.toDispatcher(args, this.getName())
+                this.toDispatcher(args, commandLabel)
         );
 
         return true;
@@ -166,6 +166,10 @@ public final class MinecraftCommandWrapper extends BukkitCommand {
                                     .getHandle()
                                     .level()
                     );
+        }
+
+        if (sender instanceof CardboardRemoteConsoleCommandSender remote) {
+            return remote.getListener().createCommandSourceStack();
         }
 
         if (sender instanceof ConsoleCommandSender) {

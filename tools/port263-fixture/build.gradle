@@ -8,12 +8,26 @@ base { archivesName = 'cardboard-port263-fixture' }
 repositories {
     mavenCentral()
     maven { url = 'https://repo.papermc.io/repository/maven-public/' }
+    // Loom installs Central before the project repositories. Keep the fixture independent
+    // of rate limiting on the shared GitHub runner egress address.
+    if (System.getenv('GITHUB_ACTIONS') == 'true') {
+        withType(MavenArtifactRepository).configureEach { repo ->
+            if (repo.url?.host == 'repo.maven.apache.org') {
+                repo.url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
+            }
+        }
+    }
 }
 sourceSets {
     probePlugin {
         java.srcDirs = ['src/probe/java']
         resources.srcDirs = ['src/probe/resources']
         compileClasspath += sourceSets.main.compileClasspath
+    }
+    releasePlugin {
+        java.srcDirs = ['src/release/java']
+        resources.srcDirs = ['src/release/resources']
+        compileClasspath += sourceSets.probePlugin.compileClasspath
     }
     referencePlugin {
         java.srcDirs = ['src/reference/java']
@@ -40,11 +54,16 @@ tasks.register('probePluginJar', Jar) {
     archiveFileName = 'CardboardPort263Audit.jar'
     from sourceSets.probePlugin.output
 }
+tasks.register('releaseProbeJar', Jar) {
+    archiveFileName = 'CardboardReleaseProbe.jar'
+    from sourceSets.releasePlugin.output
+}
 tasks.register('paperRayReferenceJar', Jar) {
     dependsOn 'referencePluginClasses', 'probePluginClasses'
     archiveFileName = 'CardboardPaperRayReference.jar'
     from sourceSets.referencePlugin.output
     from(sourceSets.probePlugin.output) {
+        include 'org/cardboardpowered/test/EntityEventProbes*.class'
         include 'org/cardboardpowered/test/WorldRayTraceProbes*.class'
         include 'org/cardboardpowered/test/ItemDropProbes*.class'
         include 'org/cardboardpowered/test/TreeProbes*.class'

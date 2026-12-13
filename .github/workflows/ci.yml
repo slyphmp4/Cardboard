@@ -64,9 +64,19 @@ jobs:
           distribution: temurin
           java-version: '25'
       - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
-      - name: Build production JAR and independent regression fixtures
+      - name: Fetch tested Cardboard binary
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.cardboard.outputs.jar_id }}
+          merge-multiple: true
+          path: build/libs
+      - name: Verify binary and build independent regression fixtures
+        env:
+          EXPECTED_SHA: ${{ needs.cardboard.outputs.jar_sha }}
         run: |
-          ./gradlew build --no-daemon --max-workers=2
+          set -- build/libs/Cardboard-*.jar
+          test "$#" -eq 1
+          echo "$EXPECTED_SHA  $1" | sha256sum --check
           ./gradlew -p tools/port263-fixture build --no-daemon --max-workers=2
           ./gradlew -p tools/compatibility/plugin build --no-daemon --max-workers=2
           ./gradlew -p tools/torture/plugin build --no-daemon --max-workers=2
@@ -81,6 +91,7 @@ jobs:
           name: port263-hardening-${{ matrix.stack }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: |
             build/hardening-server/console-*.log
+            build/hardening-server/gc-*.log
             build/hardening-server/*.json
             build/hardening-server/*.txt
             build/hardening-server/acceptance/**
@@ -103,9 +114,19 @@ jobs:
           distribution: temurin
           java-version: '25'
       - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
-      - name: Build production JAR and restart fixtures
+      - name: Fetch tested Cardboard binary
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.cardboard.outputs.jar_id }}
+          merge-multiple: true
+          path: build/libs
+      - name: Verify binary and build restart fixtures
+        env:
+          EXPECTED_SHA: ${{ needs.cardboard.outputs.jar_sha }}
         run: |
-          ./gradlew build --no-daemon --max-workers=2
+          set -- build/libs/Cardboard-*.jar
+          test "$#" -eq 1
+          echo "$EXPECTED_SHA  $1" | sha256sum --check
           ./gradlew -p tools/port263-fixture build --no-daemon --max-workers=2
           ./gradlew -p tools/compatibility/plugin build --no-daemon --max-workers=2
           ./gradlew -p tools/torture/plugin build --no-daemon --max-workers=2
@@ -151,6 +172,106 @@ jobs:
             run/logs/**
             run/crash-reports/**
           if-no-files-found: ignore
+
+  direct-client:
+    name: Direct TCP login, command tree and reconnect across four server profiles
+    needs: cardboard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "true"
+      ALSOFT_DRIVERS: "null"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Set up Temurin JDK 25
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: "25"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-provider: basic
+      - name: Install software graphics and Xvfb
+        run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers libvulkan1 libflite1 xcursor-themes
+      - name: Fetch tested Cardboard binary
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.cardboard.outputs.jar_id }}
+          merge-multiple: true
+          path: build/libs
+      - name: Build the independent client and fixture
+        run: |
+          ./gradlew -p tools/port263-fixture build --no-daemon --max-workers=2
+          ./gradlew -p tools/direct-client classes --no-daemon --max-workers=2
+      - name: Join and reconnect to each isolated server
+        env:
+          EXPECTED_SHA: ${{ needs.cardboard.outputs.jar_sha }}
+        run: python3 tools/ci/direct_client.py
+      - name: Upload direct connection logs
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: direct-client-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: build/direct-client/*/*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  release-stack:
+    name: Release integrations (${{ matrix.stack }})
+    strategy:
+      fail-fast: false
+      matrix:
+        stack: [clover, stock, velocity]
+    needs: cardboard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "true"
+      ALSOFT_DRIVERS: "null"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Set up Temurin JDK 25
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: "25"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-provider: basic
+      - name: Install software graphics and Xvfb
+        run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers libvulkan1 libflite1 xcursor-themes
+      - name: Fetch tested Cardboard binary
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.cardboard.outputs.jar_id }}
+          merge-multiple: true
+          path: build/libs
+      - name: Build the independent client and fixture
+        run: |
+          ./gradlew -p tools/port263-fixture releaseProbeJar --no-daemon --max-workers=2
+          ./gradlew -p tools/direct-client classes --no-daemon --max-workers=2
+      - name: Verify guest state across reconnects and a restart
+        env:
+          EXPECTED_SHA: ${{ needs.cardboard.outputs.jar_sha }}
+        run: python3 tools/ci/release_stack.py "${{ matrix.stack }}"
+      - name: Upload integration logs
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: integrations-${{ matrix.stack }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: build/release-stack/*/*.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   integrated-client:
     name: Integrated client two-world lifecycle smoke
@@ -256,6 +377,9 @@ jobs:
           retention-days: 7
 
   cardboard:
+    outputs:
+      jar_id: ${{ steps.upload_cardboard.outputs.artifact-id }}
+      jar_sha: ${{ steps.checksum.outputs.sha }}
     name: Cardboard build and tests
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -280,14 +404,36 @@ jobs:
           cache-read-only: ${{ github.ref != 'refs/heads/ver/26.3' }}
 
       - name: Build and test Cardboard
-        run: ./gradlew clean build --no-daemon --stacktrace
+        run: ./gradlew clean build --no-daemon --max-workers=3
+
+      - name: Verify access widener and required Minecraft mixin descriptors
+        run: |
+          mc="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/fabric-loom/26.3/minecraft-merged.jar"
+          java tools/ci/CheckAccessWidener.java "$mc"
+          java tools/ci/CheckMixinTargets.java "$mc"
+
+      - name: Report test failures
+        if: failure()
+        run: |
+          for f in build/test-results/test/TEST-*.xml; do grep -A2 '<failure ' "$f" | head -10 || true; done
+
+      - name: Hash canonical Cardboard JAR
+        id: checksum
+        run: |
+          set -eu
+          jar=$(python3 -c 'from tools.ci.port263_hardening import production_jar; print(production_jar().resolve())')
+          digest=$(sha256sum "$jar" | cut -d' ' -f1)
+          echo "$digest  $jar"
+          echo "path=$jar" >> "$GITHUB_OUTPUT"
+          echo "sha=$digest" >> "$GITHUB_OUTPUT"
 
       - name: Upload Cardboard JAR
+        id: upload_cardboard
         if: success()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: cardboard-${{ github.sha }}-attempt-${{ github.run_attempt }}
-          path: build/libs/Cardboard-*.jar
+          path: ${{ steps.checksum.outputs.path }}
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
@@ -337,6 +483,7 @@ jobs:
           printf 'eula=true\n' > run/eula.txt
           cat > run/server.properties <<'EOF'
           online-mode=false
+          server-ip=127.0.0.1
           level-name=nightcore-nbt-smoke
           spawn-protection=0
           view-distance=3

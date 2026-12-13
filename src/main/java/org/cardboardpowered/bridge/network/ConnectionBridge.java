@@ -7,6 +7,8 @@ import com.mojang.authlib.properties.Property;
 
 public interface ConnectionBridge {
 
+    boolean cardboard$hasHandledDisconnection();
+
     SocketAddress getRawAddress();
 
     UUID getSpoofedUUID();

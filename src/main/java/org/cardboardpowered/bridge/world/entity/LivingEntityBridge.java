@@ -8,6 +8,10 @@ import org.jspecify.annotations.Nullable;
 
 public interface LivingEntityBridge {
 
+    void cardboard$completeUsingItem();
+
+    void cardboard$setUseItemRemaining(int ticks);
+
     int cardboard$getDamageCooldownTime();
 
     void cardboard$setDamageCooldownTime(int ticks);

@@ -66,6 +66,9 @@ fi
 printf 'stop\n' >&3
 wait "$server_pid"
 grep -q 'Goodbye!' "$log"
+for marker in PORT_263_BLOCKS_OK PORT_263_FLOW_OK PORT_263_PROBE_OK; do
+  grep -F "$marker" "$log"
+done
 trap - EXIT
 exec 3>&-
 rm -f "$pipe"

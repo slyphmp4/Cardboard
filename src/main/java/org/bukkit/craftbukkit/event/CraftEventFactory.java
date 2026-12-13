@@ -299,8 +299,13 @@ public class CraftEventFactory {
         return !event.isCancelled();
     }
 
+    // Keep the existing 26.3 binary descriptor for plugins that call the factory directly.
     public static void callProjectileHitEvent(Entity entity, HitResult position) {
-        if (position.getType() == Type.MISS) return;
+        fireProjectileHitEvent(entity, position);
+    }
+
+    public static @Nullable ProjectileHitEvent fireProjectileHitEvent(Entity entity, HitResult position) {
+        if (position.getType() == Type.MISS) return null;
 
         Block hitBlock = null;
         BlockFace hitFace = null;
@@ -319,11 +324,12 @@ public class CraftEventFactory {
         CraftEntity e = ((EntityBridge)entity).getBukkitEntity();
         if (!(e instanceof Projectile)) {
             BukkitLogger.getLogger().warning("Entity \"" + e.getHandle().getName().getString() + "\" is not an instance of Projectile! Can not fire ProjectileHitEvent!");
-            return;
+            return null;
         }
 
         ProjectileHitEvent event = new ProjectileHitEvent((Projectile) ((EntityBridge)entity).getBukkitEntity(), hitEntity, hitBlock, hitFace);
         Bukkit.getServer().getPluginManager().callEvent(event);
+        return event;
     }
 
     public static @Nullable AbstractContainerMenu callInventoryOpenEvent(ServerPlayer player, AbstractContainerMenu container) {
@@ -546,18 +552,29 @@ public class CraftEventFactory {
         return event;
     }
 
-    public static PlayerDeathEvent callPlayerDeathEvent(ServerPlayer victim, DamageSource damageSource, List<org.bukkit.inventory.ItemStack> drops, String deathMessage, boolean keepInventory) {
-        CraftPlayer entity = (CraftPlayer) ((ServerPlayerBridge)victim).getBukkitEntity();
-        
+    public static PlayerDeathEvent callPlayerDeathEvent(ServerPlayer victim, DamageSource damageSource,
+            List<org.bukkit.inventory.ItemStack> drops, String deathMessage, boolean keepInventory) {
+        return callPlayerDeathEvent(victim, damageSource, drops,
+                net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection().deserializeOrNull(deathMessage),
+                victim.level().getGameRules().get(net.minecraft.world.level.gamerules.GameRules.SHOW_DEATH_MESSAGES), keepInventory);
+    }
+
+    public static PlayerDeathEvent callPlayerDeathEvent(ServerPlayer victim, DamageSource damageSource,
+            List<org.bukkit.inventory.ItemStack> drops, net.kyori.adventure.text.Component deathMessage,
+            boolean showMessages, boolean keepInventory) {
+        CraftPlayer entity = (CraftPlayer) ((ServerPlayerBridge) victim).getBukkitEntity();
         CraftDamageSource bukkitDamageSource = new CraftDamageSource(damageSource);
-        
-        PlayerDeathEvent event = new PlayerDeathEvent(entity, bukkitDamageSource, drops, ((LivingEntityBridge)victim).getExpReward(), 0, deathMessage);
+        int reward = victim.skipDropExperience ? 0 : ((LivingEntityBridge) victim).getExpReward();
+        PlayerDeathEvent event = new PlayerDeathEvent(entity, bukkitDamageSource, drops, reward, 0, deathMessage, showMessages);
         event.setKeepInventory(keepInventory);
+        event.setKeepLevel(keepInventory);
+        event.setReviveHealth(victim.getMaxHealth());
         org.bukkit.World world = entity.getWorld();
         Bukkit.getServer().getPluginManager().callEvent(event);
+        if (event.isCancelled()) return event;
 
         for (org.bukkit.inventory.ItemStack stack : event.getDrops()) {
-            if (stack == null || stack.getType() == Material.AIR) continue;
+            if (stack == null || stack.isEmpty()) continue;
             world.dropItem(entity.getLocation(), stack);
         }
         return event;
