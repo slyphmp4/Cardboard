@@ -1,0 +1,38 @@
+{
+  "CloverChat": {
+    "url": "https://github.com/slyphmp4/CloverChat/releases/download/v1.11.0/CloverChat.jar",
+    "sha256": "ca03a18ef9cfcaba69dbeba25e31720c0e4c5ba7063e10e1acc5e72814bcf2e0"
+  },
+  "CloverBadges": {
+    "url": "https://github.com/slyphmp4/CloverBadges/releases/download/v1.14.4/CloverBadges-1.14.4.jar",
+    "sha256": "4904772d81b28637cd93182a9b352a41e24006f480043f857657cd57368a5191"
+  },
+  "CloverRep": {
+    "url": "https://github.com/slyphmp4/CloverRep/releases/download/v1.8.1/CloverRep-1.8.1.jar",
+    "sha256": "5979060baa654050f208a198b7b6f94cd4a8421a5ee3146de8f398acaefc0613"
+  },
+  "CloverReports": {
+    "url": "https://github.com/slyphmp4/CloverReports/releases/download/v1.4.0/CloverReports-1.4.0.jar",
+    "sha256": "d4d1209f6eb71f6f2694b39fedfed9e35f5cd3ca09fe2e138d437afe048eae95"
+  },
+  "CloverGraves": {
+    "url": "https://github.com/slyphmp4/CloverGraves/releases/download/v2.2.0/CloverGraves-2.2.0.jar",
+    "sha256": "130ee58f1d5d4257b50727db5798fd807bf4e027271b949fe8e1bb5d9b268155"
+  },
+  "UltraPermissions": {
+    "url": "https://github.com/slyphmp4/UltraPermissions/releases/download/v5.6.20/UltraPermissions.jar",
+    "sha256": "6592f67b38e30ce2b6d02fa7bd35107476420decf839e9589772f0579b04c15a"
+  },
+  "TAB": {
+    "url": "https://github.com/NEZNAMY/TAB/releases/download/6.2.1/TAB.v6.2.1.jar",
+    "sha256": "0b6a21af6fd3b113c05821daaed00ff92234a84ca94b29b3aec0ef1bd313b8a9"
+  },
+  "carpet": {
+    "url": "https://github.com/gnembon/fabric-carpet/releases/download/v26.4/fabric-carpet-26.4%2Bv261209.jar",
+    "sha256": "fee2a4e4671e6eb259698990bb52aa86ff0c9add2416f842146c9b6b595a79ba"
+  },
+  "PlaceholderAPI": {
+    "url": "https://cdn.modrinth.com/data/lKEzGugV/versions/pIvQcXW8/PlaceholderAPI-2.12.3.jar",
+    "sha256": "fde03259f5af6938f3c33eeb4d814000a1adabf1d2304ce14970be81f609a437"
+  }
+}

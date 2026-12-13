@@ -179,12 +179,12 @@ def prepare(directory, stack):
     return Rcon(25590, password)
 
 
-def start(directory, phase, java, launcher='fabric-server-launch.jar'):
+def start(directory, phase, java, launcher='fabric-server-launch.jar', *, jvm_args=()):
     output = (directory / f'console-{phase}.log').open('w', encoding='utf-8')
     process = subprocess.Popen([java, '-Xms512m', '-Xmx2G', '-XX:NativeMemoryTracking=summary',
                                 f'-Xlog:gc:file=gc-{phase}.log:uptime,level,tags:filecount=0',
                                 '--enable-native-access=ALL-UNNAMED', '-Dfile.encoding=UTF-8', '-Dcardboard.disposableAliasProbe=true',
-                                '-jar', launcher, 'nogui'], cwd=directory,
+                                *jvm_args, '-jar', launcher, 'nogui'], cwd=directory,
                                stdin=subprocess.PIPE, stdout=output, stderr=subprocess.STDOUT,
                                text=True, encoding='utf-8')
     def ready():

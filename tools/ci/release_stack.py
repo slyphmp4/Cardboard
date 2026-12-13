@@ -1,0 +1,120 @@
+"""Loopback-only release tests. Never read or modify an installed server."""
+import asyncio
+from contextlib import contextmanager, nullcontext
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import time
+
+import direct_client as client
+import port263_hardening as harness
+
+LOCK = json.loads(Path(__file__).with_name('release-stack.lock.json').read_text())
+PLUGINS = ('CloverChat', 'CloverBadges', 'CloverReports', 'CloverRep', 'CloverGraves',
+           'PlaceholderAPI', 'TAB', 'UltraPermissions')
+
+
+def install(folder, name):
+    folder.mkdir(exist_ok=True)
+    artifact = LOCK[name]
+    harness.download(artifact['url'], folder / (name + '.jar'), 'sha256', artifact['sha256'])
+    print('INSTALLED', name, artifact['sha256'], flush=True)
+
+
+@contextmanager
+def velocity(root):
+    proxy = root / 'proxy'
+    install(proxy, 'Velocity')
+    (proxy / 'velocity.toml').write_text('''config-version = "2.9"
+bind = "127.0.0.1:25589"
+online-mode = false
+force-key-authentication = false
+player-info-forwarding-mode = "LEGACY"
+[servers]
+cardboard = "127.0.0.1:25591"
+try = ["cardboard"]
+[forced-hosts]
+[advanced]
+login-ratelimit = 0
+announce-proxy-commands = false
+''')
+    log = root / 'proxy.log'
+    with log.open('w') as stream:
+        process = subprocess.Popen(['java', '-Xmx512M', '-jar', 'Velocity.jar'], cwd=proxy,
+                                   stdin=subprocess.PIPE, stdout=stream, stderr=subprocess.STDOUT, text=True)
+        try:
+            def ready():
+                if process.poll() is not None:
+                    raise RuntimeError('Proxy exited during startup')
+                return 'Done (' in log.read_text(errors='replace')
+            harness.wait_until(ready, 60, 'Velocity startup timeout')
+            yield
+        finally:
+            if process.poll() is None:
+                try:
+                    process.communicate('shutdown\n', timeout=20)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+                    raise
+    if process.returncode:
+        raise RuntimeError(f'Velocity exit status {process.returncode}')
+    harness.verify_console_log(log)
+
+
+def run(root, profile):
+    launcher = client.provision(root, 'cardboard')
+    args = []
+    if profile == 'clover':
+        for name in PLUGINS:
+            install(root / 'plugins', name)
+        args.append('-Dclovergraves.compatTest=true')
+    elif profile == 'carpet':
+        install(root / 'mods', 'carpet')
+    elif profile == 'velocity':
+        properties = root / 'server.properties'
+        properties.write_text(properties.read_text().replace('server-port=25589', 'server-port=25591'))
+        (root / 'spigot.yml').write_text('config-version: 12\nsettings:\n  bungeecord: true\n')
+    else:
+        raise ValueError(profile)
+    for phase in ('initial', 'restart'):
+        console = root / ('console-' + phase + '.log')
+        server, output = harness.start(root, phase, shutil.which('java'), launcher, jvm_args=args)
+        try:
+            time.sleep(5)
+            log = console.read_text(errors='replace')
+            if profile == 'clover':
+                for name in PLUGINS:
+                    if f'Enabling {name} v' not in log:
+                        raise AssertionError(f'Plugin not enabled: {name}')
+                if 'CLOVERGRAVES_CARDBOARD_26_3_SELFTEST_PASS' not in log:
+                    raise AssertionError('CloverGraves lifecycle probe failed')
+            if profile == 'carpet' and 'carpet 26.4' not in log:
+                raise AssertionError('Carpet was not loaded')
+            harness.verify_console_log(console)
+            if phase == 'initial':
+                with velocity(root) if profile == 'velocity' else nullcontext():
+                    if profile != 'velocity':
+                        asyncio.run(asyncio.wait_for(client.ping(), 12))
+                    client.connect('cardboard', root / 'client.log')
+                log = console.read_text(errors='replace')
+                if sum('DirectGuest' in line and 'logged in with entity id' in line for line in log.splitlines()) != 2:
+                    raise AssertionError('Missing guest connections')
+        finally:
+            harness.stop(server, output)
+        harness.verify_console_log(console)
+        print('RELEASE_STACK_PASS', profile, phase, flush=True)
+
+
+if __name__ == '__main__':
+    name = sys.argv[1]
+    work = harness.ROOT / 'build/release-stack' / name
+    try:
+        run(work, name)
+    except Exception:
+        for path in work.glob('*.log'):
+            if not path.name.startswith('gc-'):
+                print(path.name, '\n'.join(path.read_text(errors='replace').splitlines()[-155:]), flush=True)
+        raise

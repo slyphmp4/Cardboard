@@ -81,6 +81,19 @@ def provision(directory, profile):
     return 'fabric-server-launch.jar'
 
 
+def connect(profile, client_log):
+    with client_log.open('w') as stream:
+        subprocess.run(['xvfb-run', '-a', str(ROOT / 'gradlew'), '-p', str(CLIENT), 'runClient',
+                        '-PconnectionProfile=' + profile, '--no-daemon', '--max-workers=2'],
+                       cwd=ROOT, timeout=360, check=True, stdout=stream, stderr=subprocess.STDOUT)
+    client = client_log.read_text(errors='replace')
+    if client.count('DIRECT_JOIN ' + profile + ' round=') != 2 or 'DIRECT_CLIENT_PASS ' + profile not in client:
+        raise AssertionError(f'Client did not reconnect and complete both rounds on {profile}')
+    for line in client.splitlines():
+        if 'DIRECT_JOIN ' in line or 'DIRECT_CLIENT_PASS ' in line:
+            print(line, flush=True)
+
+
 def run(profile):
     directory = ROOT / 'build/direct-client' / profile
     console = directory / 'console-join.log'
@@ -89,16 +102,7 @@ def run(profile):
     server, output = harness.start(directory, 'join', shutil.which('java'), launcher)
     try:
         asyncio.run(asyncio.wait_for(ping(), 12))
-        with client_log.open('w') as stream:
-            subprocess.run(['xvfb-run', '-a', str(ROOT / 'gradlew'), '-p', str(CLIENT), 'runClient',
-                            '-PconnectionProfile=' + profile, '--no-daemon', '--max-workers=2'],
-                           cwd=ROOT, timeout=360, check=True, stdout=stream, stderr=subprocess.STDOUT)
-        client = client_log.read_text(errors='replace')
-        if client.count('DIRECT_JOIN ' + profile + ' round=') != 2 or 'DIRECT_CLIENT_PASS ' + profile not in client:
-            raise AssertionError(f'Client did not reconnect and complete both rounds on {profile}')
-        for line in client.splitlines():
-            if 'DIRECT_JOIN ' in line or 'DIRECT_CLIENT_PASS ' in line:
-                print(line, flush=True)
+        connect(profile, client_log)
         log = console.read_text(errors='replace')
         if sum('DirectGuest' in line and 'logged in with entity id' in line for line in log.splitlines()) != 2:
             raise AssertionError('Server did not observe both joins')
