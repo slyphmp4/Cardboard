@@ -6,7 +6,7 @@ permissions:
   contents: read
 concurrency:
   group: cardboard-integration-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   integration:
     name: 26.4 / ${{ matrix.stack }}
@@ -40,25 +40,7 @@ jobs:
           ./gradlew -p tools/direct-client classes --no-daemon --max-workers=2
           jar=$(python3 -c 'from tools.ci.port263_hardening import production_jar; print(production_jar())')
           echo "EXPECTED_SHA=$(sha256sum "$jar" | cut -d' ' -f1)" >> "$GITHUB_ENV"
-      - name: Inspect 26.4 death and experience hook targets
-        if: matrix.stack == 'velocity'
-        run: |
-          python3 - <<'PY'
-          import zipfile, pathlib, subprocess
-          for jar in (pathlib.Path.home()/'.gradle/caches/fabric-loom').rglob('*.jar'):
-              with zipfile.ZipFile(jar) as f:
-                  if 'net/minecraft/server/level/ServerPlayer.class' not in f.namelist() or '26.4' not in str(jar):
-                      continue
-              for name in ['server.level.ServerPlayer', 'world.entity.LivingEntity', 'world.entity.ExperienceOrb']:
-                  lines = subprocess.check_output(['javap','-classpath',str(jar),'-c','-p','net.minecraft.'+name],text=True)
-                  show = False
-                  for line in lines.splitlines():
-                      if line.startswith('  ') and not line.startswith('   '):
-                          show = any(s in line for s in (' void die(', ' void dropExperience(', ' void award('))
-                      if show and ('invoke' in line or 'getstatic' in line or line.startswith('  public')):
-                          print(line)
-              break
-          PY
+          ./gradlew -p tools/port263-fixture releaseProbeJar --no-daemon --max-workers=2
       - name: Test restarts and guest login
         run: python3 tools/ci/release_stack.py "${{ matrix.stack }}"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a

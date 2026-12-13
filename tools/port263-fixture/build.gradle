@@ -24,6 +24,11 @@ sourceSets {
         resources.srcDirs = ['src/probe/resources']
         compileClasspath += sourceSets.main.compileClasspath
     }
+    releasePlugin {
+        java.srcDirs = ['src/release/java']
+        resources.srcDirs = ['src/release/resources']
+        compileClasspath += sourceSets.probePlugin.compileClasspath
+    }
     referencePlugin {
         java.srcDirs = ['src/reference/java']
         resources.srcDirs = ['src/reference/resources']
@@ -48,6 +53,10 @@ tasks.withType(AbstractArchiveTask).configureEach {
 tasks.register('probePluginJar', Jar) {
     archiveFileName = 'CardboardPort263Audit.jar'
     from sourceSets.probePlugin.output
+}
+tasks.register('releaseProbeJar', Jar) {
+    archiveFileName = 'CardboardReleaseProbe.jar'
+    from sourceSets.releasePlugin.output
 }
 tasks.register('paperRayReferenceJar', Jar) {
     dependsOn 'referencePluginClasses', 'probePluginClasses'

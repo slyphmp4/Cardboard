@@ -34,7 +34,7 @@ def install(folder, name):
 
 
 @contextmanager
-def velocity(root):
+def velocity(root, phase):
     proxy = root / 'proxy'
     install(proxy, 'Velocity')
     (proxy / 'velocity.toml').write_text('''config-version = "2.9"
@@ -50,7 +50,7 @@ try = ["cardboard"]
 login-ratelimit = 0
 announce-proxy-commands = false
 ''')
-    log = root / 'proxy.log'
+    log = root / f'proxy-{phase}.log'
     with log.open('w') as stream:
         process = subprocess.Popen(['java', '-Xmx512M', '-jar', 'Velocity.jar'], cwd=proxy,
                                    stdin=subprocess.PIPE, stdout=stream, stderr=subprocess.STDOUT, text=True)
@@ -72,11 +72,15 @@ announce-proxy-commands = false
     if process.returncode:
         raise RuntimeError(f'Velocity exit status {process.returncode}')
     harness.verify_console_log(log)
+    if log.read_text(errors='replace').count('DirectGuest -> cardboard has connected') != 2:
+        raise AssertionError('Proxy did not open exactly two backend sessions')
 
 
 def run(root, profile):
     launcher = client.provision(root, 'cardboard')
-    args = []
+    (root / 'plugins').mkdir(exist_ok=True)
+    shutil.copyfile(client.FIXTURES / 'CardboardReleaseProbe.jar', root / 'plugins/CardboardReleaseProbe.jar')
+    args = ['-Dcardboard.testStack=' + profile]
     if profile == 'clover':
         for name in PLUGINS:
             install(root / 'plugins', name)
@@ -91,7 +95,8 @@ def run(root, profile):
         raise ValueError(profile)
     for phase in ('initial', 'restart'):
         console = root / ('console-' + phase + '.log')
-        server, output = harness.start(root, phase, shutil.which('java'), launcher, jvm_args=args)
+        phase_args = args + ['-Dcardboard.testRestart=' + str(phase == 'restart').lower()]
+        server, output = harness.start(root, phase, shutil.which('java'), launcher, jvm_args=phase_args)
         try:
             time.sleep(5)
             log = console.read_text(errors='replace')
@@ -106,18 +111,33 @@ def run(root, profile):
             if profile == 'carpet' and 'carpet 26.4' not in log:
                 raise AssertionError('Carpet was not loaded')
             harness.verify_console_log(console)
-            if phase == 'initial':
-                with velocity(root) if profile == 'velocity' else nullcontext():
-                    if profile != 'velocity':
-                        asyncio.run(asyncio.wait_for(client.ping(), 12))
-                    client.connect('cardboard', root / 'client.log')
-                log = console.read_text(errors='replace')
-                if sum('DirectGuest' in line and 'logged in with entity id' in line for line in log.splitlines()) != 2:
-                    raise AssertionError('Missing guest connections')
-                harness.wait_until(lambda: console.read_text(errors='replace').count('DirectGuest lost connection:') == 2,
-                                   10, 'Missing guest disconnects')
-                if 'Timed out' in console.read_text(errors='replace'):
-                    raise AssertionError('Guest session timed out')
+            with velocity(root, phase) if profile == 'velocity' else nullcontext():
+                if profile != 'velocity':
+                    asyncio.run(asyncio.wait_for(client.ping(), 12))
+                session = client.connect('cardboard', root / f'client-{phase}.log', stack=profile, phase=phase)
+                if profile == 'clover':
+                    for round_id in (1, 2):
+                        if not any('[CHAT]' in line and f'ReleaseGuest{round_id}' in line for line in session.splitlines()):
+                            raise AssertionError(f'No chat delivery for round {round_id}')
+            harness.wait_until(lambda: console.read_text(errors='replace').count('DirectGuest lost connection:') == 2,
+                               10, 'Missing guest disconnects')
+            log = console.read_text(errors='replace')
+            if sum('DirectGuest' in line and 'logged in with entity id' in line for line in log.splitlines()) != 2:
+                raise AssertionError('Missing guest connections')
+            if 'Timed out' in log or 'handleDisconnection() called twice' in log:
+                raise AssertionError('Guest session did not close cleanly')
+            for n in (1, 2):
+                for marker in ('STACK_STATE_PASS', 'STACK_QUIT'):
+                    if log.count(f'{marker} round={n}') != 1:
+                        raise AssertionError(f'Expected exactly one {marker} in round {n}')
+            expected = {'carpet': 2, 'clover': 1, 'velocity': 0}[profile] if phase == 'initial' else 0
+            if log.count('STACK_DEATH round=') != expected or log.count('STACK_RESPAWN round=') != expected:
+                raise AssertionError('Unexpected number of death/respawn events')
+            if profile == 'clover' and phase == 'restart' and log.count('STACK_GRAVE_RECOVERED') != 1:
+                raise AssertionError('Expected exactly one grave recovery')
+            for line in log.splitlines():
+                if 'STACK_' in line:
+                    print(line, flush=True)
         finally:
             harness.stop(server, output)
         harness.verify_console_log(console)

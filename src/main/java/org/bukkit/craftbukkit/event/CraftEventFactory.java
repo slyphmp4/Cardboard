@@ -547,18 +547,23 @@ public class CraftEventFactory {
         return event;
     }
 
-    public static PlayerDeathEvent callPlayerDeathEvent(ServerPlayer victim, DamageSource damageSource, List<org.bukkit.inventory.ItemStack> drops, String deathMessage, boolean keepInventory) {
+    public static PlayerDeathEvent callPlayerDeathEvent(ServerPlayer victim, DamageSource damageSource, List<org.bukkit.inventory.ItemStack> drops,
+                                                        net.kyori.adventure.text.Component deathMessage, boolean showMessages, boolean keepInventory) {
         CraftPlayer entity = (CraftPlayer) ((ServerPlayerBridge)victim).getBukkitEntity();
         
         CraftDamageSource bukkitDamageSource = new CraftDamageSource(damageSource);
         
-        PlayerDeathEvent event = new PlayerDeathEvent(entity, bukkitDamageSource, drops, ((LivingEntityBridge)victim).getExpReward(), 0, deathMessage);
+        int reward = victim.skipDropExperience ? 0 : ((LivingEntityBridge) victim).getExpReward();
+        PlayerDeathEvent event = new PlayerDeathEvent(entity, bukkitDamageSource, drops, reward, 0, deathMessage, showMessages);
         event.setKeepInventory(keepInventory);
+        event.setKeepLevel(keepInventory);
+        event.setReviveHealth(victim.getMaxHealth());
         org.bukkit.World world = entity.getWorld();
         Bukkit.getServer().getPluginManager().callEvent(event);
+        if (event.isCancelled()) return event;
 
         for (org.bukkit.inventory.ItemStack stack : event.getDrops()) {
-            if (stack == null || stack.getType() == Material.AIR) continue;
+            if (stack == null || stack.isEmpty()) continue;
             world.dropItem(entity.getLocation(), stack);
         }
         return event;

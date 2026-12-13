@@ -84,10 +84,11 @@ def provision(directory, profile):
     return 'fabric-server-launch.jar'
 
 
-def connect(profile, client_log):
+def connect(profile, client_log, *, stack='', phase=''):
     with client_log.open('w') as stream:
         subprocess.run(['xvfb-run', '-a', str(ROOT / 'gradlew'), '-p', str(CLIENT), 'runClient',
-                        '-PconnectionProfile=' + profile, '--no-daemon', '--max-workers=2'],
+                        '-PconnectionProfile=' + profile, '-PreleaseStack=' + stack, '-PreleasePhase=' + phase,
+                        '--no-daemon', '--max-workers=2'],
                        cwd=ROOT, timeout=360, check=True, stdout=stream, stderr=subprocess.STDOUT)
     client = client_log.read_text(errors='replace')
     if client.count('DIRECT_JOIN ' + profile + ' round=') != 2 or 'DIRECT_CLIENT_PASS ' + profile not in client:

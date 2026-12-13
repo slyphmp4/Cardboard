@@ -29,6 +29,8 @@ loom {
             programArgs '--username', 'DirectGuest', '--uuid', 'ffeeddcc-bbaa-9988-7766-554433221100', '--width', '640', '--height', '360'
             vmArg '-Drenderpearl.vulkan.allowcpudevice=true'
             vmArg "-Dcardboard.connectionProfile=${profile}"
+            vmArg "-Dcardboard.releaseStack=${providers.gradleProperty('releaseStack').getOrElse('')}"
+            vmArg "-Dcardboard.releasePhase=${providers.gradleProperty('releasePhase').getOrElse('')}"
         }
     }
 }

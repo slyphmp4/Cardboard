@@ -21,6 +21,10 @@ public final class DirectClient implements ClientModInitializer {
     private final String profile = System.getProperty("cardboard.connectionProfile");
     private final boolean fixture = "fixture".equals(profile);
     private final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(180);
+    private final String stack = System.getProperty("cardboard.releaseStack", "");
+    private final boolean release = !stack.isEmpty();
+    private final boolean initial = "initial".equals(System.getProperty("cardboard.releasePhase"));
+    private final String expected = fixture ? "ready" : release ? "cbverify" : "help";
     private long nextTreeReport;
     private int round = 1;
     private int stage;
@@ -74,24 +78,26 @@ public final class DirectClient implements ClientModInitializer {
                     System.out.println("DIRECT_TREE " + root.getChildren().stream().map(node -> node.getName()).sorted().toList());
                     nextTreeReport = now + TimeUnit.SECONDS.toNanos(10);
                 }
-                if (root.getChild("help") == null || (fixture && root.getChild("cbjoinprobe") == null)) return;
+                if (root.getChild(fixture ? "cbjoinprobe" : expected) == null) return;
                 if (root.getChild("op") != null || root.getChild("stop") != null || root.getChild("port263audit") != null
                         || root.getChild("cbpermprobe") != null)
                     throw new AssertionError("Operator command exposed to guest");
                 if (fixture && BuiltInRegistries.ITEM.get(Identifier.parse("cardboard_port263_fixture:probe")).isEmpty())
                     throw new AssertionError("Test mod item not registered on client");
-                completion = connection.commandSuggestions().parse(fixture ? "cbjoinprobe re" : "he", context).computeSuggestions();
+                completion = connection.commandSuggestions().parse(fixture ? "cbjoinprobe re" : release ? "cbver" : "he", context).computeSuggestions();
                 stage = 2;
             } else if (stage == 2 && completion.isDone()) {
                 var suggestions = completion.join().getList();
-                String expected = fixture ? "ready" : "help";
                 if (suggestions.stream().noneMatch(entry -> entry.getText().equals(expected)))
                     throw new AssertionError("Missing completion " + expected + " in " + suggestions);
                 if (fixture) connection.sendCommand("cbpermprobe denied " + round);
-                connection.sendCommand(fixture ? "cbjoinprobe ready " + round : "help");
+                if ("clover".equals(stack)) connection.sendChat("ReleaseGuest" + round);
+                connection.sendCommand(fixture ? "cbjoinprobe ready " + round : release ? "cbverify ready " + round : "help");
                 System.out.println("DIRECT_JOIN " + profile + " round=" + round + " tab=" + expected);
                 if (fixture) {
                     stage = 6;
+                } else if (initial && ("carpet".equals(stack) || ("clover".equals(stack) && round == 1))) {
+                    stage = 8;
                 } else {
                     next = now + TimeUnit.SECONDS.toNanos(2);
                     stage = 3;
@@ -115,6 +121,18 @@ public final class DirectClient implements ClientModInitializer {
                         stage = 3;
                     }
                 }
+            } else if (stage == 8 && client.player.isDeadOrDying()) {
+                next = now + TimeUnit.SECONDS.toNanos(1);
+                stage = 9;
+            } else if (stage == 9) {
+                client.player.respawn();
+                next = now + TimeUnit.SECONDS.toNanos(2);
+                stage = 10;
+            } else if (stage == 10) {
+                if (client.player.isDeadOrDying()) throw new AssertionError("Still dead after respawn");
+                connection.sendCommand("cbverify alive " + round);
+                next = now + TimeUnit.SECONDS.toNanos(1);
+                stage = 3;
             } else if (stage == 3) {
                 // Leaving the world alone can leave a live TCP channel on the proxy.
                 connection.getConnection().disconnect(Component.literal("Test client leaving"));

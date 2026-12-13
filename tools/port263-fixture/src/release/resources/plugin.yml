@@ -1,0 +1,8 @@
+name: CardboardReleaseProbe
+version: 1.0.0
+main: org.cardboardpowered.test.ReleaseProbe
+api-version: '26.4'
+softdepend: [UltraPermissions, PlaceholderAPI, TAB, CloverChat, CloverBadges, CloverRep, CloverReports, CloverGraves]
+commands:
+  cbverify:
+    description: Run the release checks on an isolated loopback server
