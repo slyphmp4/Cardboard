@@ -51,9 +51,9 @@ final class PlayerStateProbes {
                 var enough = statusType.getMethod("areEnoughSleeping", int.class);
                 var deep = statusType.getMethod("areEnoughDeepSleeping", int.class, List.class);
                 require(!(Boolean) update.invoke(status, players), "Ignored-only players announced real sleep");
-                require(!(Boolean) enough.invoke(status, 50) && !(Boolean) enough.invoke(status, 100), "Ignored players counted before anyone entered a bed");
+                require((Boolean) enough.invoke(status, 50) && !(Boolean) enough.invoke(status, 100), "Native sleep threshold ignored the API flag");
                 second.api.setSleepingIgnored(true);
-                require(!(Boolean) update.invoke(status, players) && !(Boolean) enough.invoke(status, 100)
+                require(!(Boolean) update.invoke(status, players) && (Boolean) enough.invoke(status, 100)
                         && !(Boolean) deep.invoke(status, 100, players), "All-ignored players skipped the real deep-sleeper requirement");
                 first.api.setSleepingIgnored(false);
                 var head = world.getSpawnLocation().add(0, 6, 0).getBlock();

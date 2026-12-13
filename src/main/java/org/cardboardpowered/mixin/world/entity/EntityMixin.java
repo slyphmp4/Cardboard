@@ -416,6 +416,12 @@ public abstract class EntityMixin implements CommandSourceBridge, EntityBridge {
         this.cardboard$freezeLocked = locked;
     }
 
+    // Explicit setTicksFrozen remains available to plugins and the world loader.
+    @Inject(method = "clearFreeze", at = @At("HEAD"), cancellable = true)
+    private void cardboard$preventFreezeChange(CallbackInfo ci) {
+        if (this.cardboard$freezeLocked) ci.cancel();
+    }
+
     @Inject(method = "saveWithoutId", at = @At("TAIL"))
     private void cardboard$savePersistentData(ValueOutput output, CallbackInfo ci) {
         // Unused Bukkit wrappers must not be allocated for every saved native entity.

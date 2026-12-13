@@ -28,6 +28,37 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
     private int anchorX, anchorZ;
     private int reloadEvents;
 
+    private org.bukkit.permissions.PermissionAttachment grant;
+    private java.util.UUID directGuest;
+    private int deniedAttempts;
+    private int permittedCalls;
+
+    @org.bukkit.event.EventHandler
+    public void observeGuestKick(org.bukkit.event.player.PlayerKickEvent event) {
+        if (!event.getPlayer().getName().equals("DirectGuest")) return;
+        if ("cancel-probe".equals(event.getReason())) {
+            event.setCancelled(true);
+            getLogger().info("DIRECT_KICK_CANCELLED");
+        } else if ("exit-probe".equals(event.getReason())) {
+            getLogger().info("DIRECT_KICK_ACCEPTED");
+        }
+    }
+
+    @org.bukkit.event.EventHandler
+    public void observeGuestQuit(org.bukkit.event.player.PlayerQuitEvent event) {
+        if (event.getPlayer().getName().equals("DirectGuest")) {
+            getLogger().info("DIRECT_QUIT DirectGuest round=" + permittedCalls);
+        }
+    }
+
+    @org.bukkit.event.EventHandler
+    public void observeDeniedCommand(org.bukkit.event.player.PlayerCommandPreprocessEvent event) {
+        if (event.getPlayer().getName().equals("DirectGuest") && event.getMessage().startsWith("/cbpermprobe denied ")) {
+            deniedAttempts++;
+            getLogger().info("DIRECT_ATTEMPT " + event.getMessage());
+        }
+    }
+
     @Override
     public void onEnable() {
         Bukkit.getPluginManager().registerEvents(this, this);
@@ -37,12 +68,76 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
     @Override public void onDisable() { ServerRestartFixture.stopped(); }
 
     @org.bukkit.event.EventHandler
+    public void onRemoteCommand(org.bukkit.event.server.RemoteServerCommandEvent event) {
+        if (event.getCommand().equals("port263audit cancel")) {
+            event.setCancelled(true);
+            event.getSender().sendMessage("PORT263_REMOTE_CANCELLED");
+        } else if (event.getCommand().equals("port263audit_redirect")) {
+            event.setCommand("port263audit status");
+        }
+    }
+
+    @org.bukkit.event.EventHandler
     public void onResourcesReloaded(io.papermc.paper.event.server.ServerResourcesReloadedEvent event) {
         if (event.getCause() == io.papermc.paper.event.server.ServerResourcesReloadedEvent.Cause.PLUGIN) reloadEvents++;
     }
 
     @Override
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (!command.getName().equals("cbjoinprobe")) return null;
+        return args.length == 1 && "ready".startsWith(args[0]) ? List.of("ready") : List.of();
+    }
+
+    @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (command.getName().equals("cbpermprobe")) {
+            require(args.length == 2 && args[0].equals("allowed") && grant != null
+                    && sender.hasPermission("port263audit.switched"), "Unauthorised guest command executed");
+            var player = (org.bukkit.entity.Player) sender;
+            require(player.getUniqueId().equals(directGuest) && Integer.parseInt(args[1]) == ++permittedCalls,
+                    "Unexpected permitted invocation");
+            player.removeAttachment(grant);
+            grant = null;
+            require(!player.hasPermission("port263audit.switched"), "Guest retained revoked permission");
+            player.updateCommands();
+            getLogger().info("DIRECT_PERMITTED " + player.getName() + " round=" + args[1]);
+            return true;
+        }
+        if (command.getName().equals("cbjoinprobe")) {
+            require(sender instanceof org.bukkit.entity.Player && !sender.isOp() && !sender.hasPermission("port263audit.run"),
+                    "Expected the original non-op player");
+            if (args.length == 1 && args[0].equals("kick")) {
+                var guest = (org.bukkit.entity.Player) sender;
+                require(guest.getUniqueId().equals(directGuest) && permittedCalls == 2 && grant == null,
+                        "Unexpected final kick request");
+                guest.kickPlayer("exit-probe");
+                return true;
+            }
+            require(args.length == 2 && args[0].equals("ready") && args[1].matches("[12]"), "Unexpected round");
+            var key = new NamespacedKey("cardboard_port263_fixture", "probe");
+            require(Registry.ENTITY_TYPE.get(key) != null && Registry.BLOCK.get(key) != null, "Missing mod registrations");
+            var player = (org.bukkit.entity.Player) sender;
+            int round = Integer.parseInt(args[1]);
+            require(grant == null && !player.hasPermission("port263audit.switched")
+                    && deniedAttempts == round && permittedCalls == round - 1, "Wrong command permissions or attempt count");
+            var marker = new NamespacedKey(this, "guest");
+            var data = player.getPersistentDataContainer();
+            var integer = org.bukkit.persistence.PersistentDataType.INTEGER;
+            if (round == 1) {
+                directGuest = player.getUniqueId();
+                data.set(marker, integer, 263);
+                // The cancelled kick must leave the session usable for the permission round.
+                player.kickPlayer("cancel-probe");
+            } else {
+                require(player.getUniqueId().equals(directGuest) && Integer.valueOf(263).equals(data.get(marker, integer)),
+                        "Lost guest identity or PDC during reconnect");
+            }
+            grant = player.addAttachment(this, "port263audit.switched", true);
+            require(player.hasPermission("port263audit.switched"), "Grant was ignored");
+            player.updateCommands();
+            getLogger().info("DIRECT_COMMAND " + sender.getName() + " round=" + args[1]);
+            return true;
+        }
         if (ServerRestartFixture.command(this, sender, args)) return true;
         if (args.length == 1 && args[0].equals("run")) {
             if (running) throw new IllegalStateException("Audit is already running");

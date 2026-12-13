@@ -550,27 +550,39 @@ public class CraftServer extends CardboardAbstractServer implements Server {
 
     @SuppressWarnings("unchecked")
     private void syncCommands() {
-        // Clear existing commands
-        Commands dispatcher = ((MinecraftServerBridge) server).setCommandManager(new Commands(Commands.CommandSelection.ALL, CommandBuildContext.simple(console.registryAccess(), console.getWorldData().enabledFeatures())));
-
-        // Register all commands, vanilla ones will be using the old dispatcher references
+        // A pre-populated dispatcher would merge commands that share a label,
+        // keeping stale redirects and requirements from the previous registration.
+        Commands dispatcher = new Commands(Commands.CommandSelection.ALL,
+                CommandBuildContext.simple(console.registryAccess(), console.getWorldData().enabledFeatures()));
+        var source = this.vanillaCommandManager.getDispatcher().getRoot();
+        var target = new com.mojang.brigadier.CommandDispatcher<CommandSourceStack>(
+                new org.cardboardpowered.impl.command.NativeCommandTree.Root<>());
+        var graph = new org.cardboardpowered.impl.command.NativeCommandTree.Rebuild<>(source, target.getRoot());
+        commandMap.getKnownCommands().forEach((label, command) -> {
+            if (command instanceof MinecraftCommandWrapper wrapper) {
+                graph.registerLabel((CommandNode<CommandSourceStack>) wrapper.vanillaCommand, label);
+            }
+        });
+        for (var node : source.getChildren()) {
+            if (!commandMap.getKnownCommands().containsKey(node.getName())) target.getRoot().addChild(graph.copy(node));
+        }
         for (Map.Entry<String, Command> entry : commandMap.getKnownCommands().entrySet()) {
             String label = entry.getKey();
-            Command command = entry.getValue();
-
-            if (command instanceof MinecraftCommandWrapper) {
-                LiteralCommandNode<CommandSourceStack> node = (LiteralCommandNode<CommandSourceStack>) ((MinecraftCommandWrapper) command).vanillaCommand;
+            if (entry.getValue() instanceof MinecraftCommandWrapper wrapper) {
+                var node = (LiteralCommandNode<CommandSourceStack>) graph.copy((CommandNode<CommandSourceStack>) wrapper.vanillaCommand);
                 if (!node.getLiteral().equals(label)) {
-                    LiteralCommandNode<CommandSourceStack> clone = new LiteralCommandNode<CommandSourceStack>(label, node.getCommand(), node.getRequirement(), node.getRedirect(), node.getRedirectModifier(), node.isFork());
-
-                    for (CommandNode<CommandSourceStack> child : node.getChildren())
-                        clone.addChild(child);
-                    node = clone;
+                    var alias = new LiteralCommandNode<>(label, node.getCommand(), node.getRequirement(),
+                            node.getRedirect(), node.getRedirectModifier(), node.isFork());
+                    node.getChildren().forEach(alias::addChild);
+                    node = alias;
                 }
-
-                dispatcher.getDispatcher().getRoot().addChild(node);
-            } else new BukkitCommandWrapper(entry.getValue()).register(dispatcher.getDispatcher(), label);
+                target.getRoot().addChild(node);
+            } else {
+                new BukkitCommandWrapper(entry.getValue()).register(target, label);
+            }
         }
+        dispatcher.dispatcher = target;
+        ((MinecraftServerBridge) server).setCommandManager(dispatcher);
 
         // Refresh commands
         for (ServerPlayer player : getHandle().getPlayers())

@@ -179,23 +179,36 @@ def prepare(directory, stack):
     return Rcon(25590, password)
 
 
-def start(directory, phase, java):
+def start(directory, phase, java, launcher='fabric-server-launch.jar', *, jvm_args=()):
     output = (directory / f'console-{phase}.log').open('w', encoding='utf-8')
     process = subprocess.Popen([java, '-Xms512m', '-Xmx2G', '-XX:NativeMemoryTracking=summary',
+                                f'-Xlog:gc:file=gc-{phase}.log:uptime,level,tags:filecount=0',
                                 '--enable-native-access=ALL-UNNAMED', '-Dfile.encoding=UTF-8', '-Dcardboard.disposableAliasProbe=true',
-                                '-jar', 'fabric-server-launch.jar', 'nogui'], cwd=directory,
+                                *jvm_args, '-jar', launcher, 'nogui'], cwd=directory,
                                stdin=subprocess.PIPE, stdout=output, stderr=subprocess.STDOUT,
                                text=True, encoding='utf-8')
     def ready():
         if process.poll() is not None:
             raise RuntimeError(f'Server exited during startup: {process.returncode}')
         text = (directory / f'console-{phase}.log').read_text(encoding='utf-8', errors='replace')
-        return 'RCON running on' in text
+        return 'RCON running on' in text and 'Done (' in text
     try:
         wait_until(ready, 240, 'Server startup timed out')
         return process, output
     except BaseException:
-        stop(process, output)
+        # Terminate a failed startup without sending commands before readiness.
+        try:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=15)
+        finally:
+            output.close()
+            lines = (directory / f'console-{phase}.log').read_text(encoding='utf-8', errors='replace').splitlines()
+            print('\n'.join(lines[-100:]), flush=True)
         raise
 
 
@@ -219,12 +232,22 @@ def stop(process, output):
 def probe(directory, rcon, command):
     result = directory / 'plugins/CardboardPort263Audit/results.json'
     result.unlink(missing_ok=True)
-    print(rcon.command('port263audit ' + command), flush=True)
+    reply = rcon.command('port263audit ' + command)
+    print(reply, flush=True)
+    if 'PORT263_AUDIT running=' not in reply:
+        raise AssertionError(f'API probe command {command} was not dispatched: {reply}')
     wait_until(result.exists, 120, 'API probe did not finish')
     values = json.loads(result.read_text())
     (directory / f'probe-{command}.json').write_text(json.dumps(values, indent=2))
     if not values or any(value != 'PASS' for value in values.values()):
-        raise AssertionError(values)
+        failures = {name: result for name, result in values.items() if result != 'PASS'}
+        latest = directory / 'logs/latest.log'
+        if latest.is_file():
+            lines = latest.read_text(encoding='utf-8', errors='replace').splitlines()
+            for index, line in enumerate(lines):
+                if 'PORT263_AUDIT_FAIL ' in line:
+                    print('\n'.join(lines[max(0, index - 16):index + 12]), flush=True)
+        raise AssertionError(f'API {command}: {len(failures)} failures in {len(values)} checks: {failures}')
     if 'PORT263_AUDIT running=false' not in rcon.command('port263audit status'):
         raise AssertionError('Plugin command disappeared after the probe/data reload')
     print(f'API {command}: {len(values)} PASS', flush=True)
@@ -285,6 +308,11 @@ def main():
         process, output = start(directory, phase, java)
         try:
             verify_console_log(directory / f'console-{phase}.log', args.stack)
+            cancelled = rcon.command('port263audit cancel').strip()
+            if cancelled != 'PORT263_REMOTE_CANCELLED':
+                raise AssertionError(f'Expected exactly one cancelled RCON dispatch, got {cancelled!r}')
+            if 'PORT263_AUDIT running=false' not in rcon.command('port263audit_redirect'):
+                raise AssertionError('Remote command rewrite did not reach the Bukkit sender')
             if phase == 'initial':
                 probe(directory, rcon, 'run')
                 verify_console_log(directory / f'console-{phase}.log', args.stack)

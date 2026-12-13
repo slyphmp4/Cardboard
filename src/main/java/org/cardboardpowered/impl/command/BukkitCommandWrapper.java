@@ -42,13 +42,16 @@ public class BukkitCommandWrapper implements com.mojang.brigadier.Command<Comman
 
     @Override
     public boolean test(CommandSourceStack wrapper) {
-        return true; // Let Bukkit handle permissions
+        if (wrapper.source == net.minecraft.commands.CommandSource.NULL) return false;
+        CommandSender sender = this.getSender(wrapper);
+        return sender != null && this.command.testPermissionSilent(sender);
     }
 
     @Override
     public int run(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         try {
-            return Bukkit.getServer().dispatchCommand(getSender(context.getSource()),context.getInput()) ? 1 : 0;
+            return ((CraftServer) Bukkit.getServer()).getCommandMap()
+                    .dispatch(getSender(context.getSource()), context.getInput()) ? 1 : 0;
         } catch (Exception e) {
             e.printStackTrace();
             return 0;
@@ -63,7 +66,7 @@ public class BukkitCommandWrapper implements com.mojang.brigadier.Command<Comman
     }
     @Override
     public CompletableFuture<Suggestions> getSuggestions(CommandContext<CommandSourceStack> context, SuggestionsBuilder builder) {
-        List<String> results = ((CraftServer)Bukkit.getServer()).tabComplete(((CommandSourceStackBridge) context.getSource()).getBukkitSender(), builder.getInput(), context.getSource().getLevel(), context.getSource().getPosition(), true);
+        List<String> results = ((CraftServer)Bukkit.getServer()).tabComplete(getSender(context.getSource()), builder.getInput(), context.getSource().getLevel(), context.getSource().getPosition(), true);
 
         // Defaults to sub nodes, but we have just one giant args node, so offset accordingly
         builder = builder.createOffset(builder.getInput().lastIndexOf(' ') + 1);

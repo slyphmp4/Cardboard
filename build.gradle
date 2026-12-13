@@ -155,6 +155,13 @@ repositories {
 	maven { url = 'https://repo.papermc.io/repository/maven-public/' }
 	maven { url = 'https://maven.izzel.io/releases' }
     mavenCentral()
+    if (System.getenv('GITHUB_ACTIONS') == 'true') {
+        withType(MavenArtifactRepository).configureEach { repo ->
+            if (repo.url?.host == 'repo.maven.apache.org') {
+                repo.url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
+            }
+        }
+    }
 }
 
 configurations.all {

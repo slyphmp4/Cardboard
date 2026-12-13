@@ -21,16 +21,16 @@ public abstract class SleepStatusMixin {
         int oldActive = this.activePlayers, oldSleeping = this.sleepingPlayers;
         this.activePlayers = 0;
         this.sleepingPlayers = 0;
-        int ignored = 0;
+        boolean anyRealSleep = false;
         for (ServerPlayer player : players) {
             if (!player.isSpectator()) {
                 this.activePlayers++;
-                if (player.isSleeping()) this.sleepingPlayers++;
-                else if (((PlayerPersonalStateBridge) player).cardboard$isSleepingIgnored()) ignored++;
+                boolean realSleep = player.isSleeping();
+                if (realSleep || ((PlayerPersonalStateBridge) player).cardboard$isSleepingIgnored()) this.sleepingPlayers++;
+                anyRealSleep |= realSleep;
             }
         }
-        if (this.sleepingPlayers > 0) this.sleepingPlayers += ignored;
-        cir.setReturnValue((oldSleeping > 0 || this.sleepingPlayers > 0)
+        cir.setReturnValue(anyRealSleep && (oldSleeping > 0 || this.sleepingPlayers > 0)
                 && (oldActive != this.activePlayers || oldSleeping != this.sleepingPlayers));
     }
 

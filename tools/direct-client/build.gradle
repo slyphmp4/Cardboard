@@ -1,0 +1,44 @@
+plugins { id 'net.fabricmc.fabric-loom' version '1.17.21' }
+
+version = '1.0.0'
+java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }
+repositories {
+    mavenCentral()
+    if (System.getenv('GITHUB_ACTIONS') == 'true') {
+        withType(MavenArtifactRepository).configureEach { repo ->
+            if (repo.url?.host == 'repo.maven.apache.org') {
+                repo.url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
+            }
+        }
+    }
+}
+
+dependencies {
+    minecraft 'com.mojang:minecraft:26.3'
+    implementation 'net.fabricmc:fabric-loader:0.20.1'
+    implementation 'net.fabricmc.fabric-api:fabric-api:0.166.2+26.3'
+}
+
+// Never put Cardboard or Bukkit on the client classpath.
+def profile = providers.gradleProperty('connectionProfile').getOrElse('vanilla')
+if (!(profile in ['vanilla', 'fabric', 'cardboard', 'fixture'])) throw new GradleException('Unknown connection profile')
+loom {
+    runs {
+        client {
+            runDir "run-${profile}"
+            programArgs '--username', 'DirectGuest', '--uuid', 'ffeeddcc-bbaa-9988-7766-554433221100', '--width', '640', '--height', '360'
+            vmArg '-Drenderpearl.vulkan.allowcpudevice=true'
+            vmArg "-Dcardboard.connectionProfile=${profile}"
+            vmArg "-Dcardboard.releaseStack=${providers.gradleProperty('releaseStack').getOrElse('')}"
+            vmArg "-Dcardboard.releasePhase=${providers.gradleProperty('releasePhase').getOrElse('')}"
+        }
+    }
+}
+tasks.named('runClient') {
+    maxHeapSize = '2G'
+    doFirst {
+        def directory = file("run-${profile}")
+        directory.mkdirs()
+        new File(directory, 'options.txt').text = 'renderDistance:2\nsimulationDistance:5\nmaxFps:25\nenableVsync:false\nonboardAccessibility:false\n'
+    }
+}

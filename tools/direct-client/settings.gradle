@@ -1,0 +1,11 @@
+pluginManagement {
+    repositories {
+        maven { url = 'https://maven.fabricmc.net/' }
+        if (System.getenv('GITHUB_ACTIONS') == 'true') {
+            maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
+        }
+        if (System.getenv('GITHUB_ACTIONS') != 'true') mavenCentral()
+        gradlePluginPortal()
+    }
+}
+rootProject.name = 'cardboard-direct-client'
