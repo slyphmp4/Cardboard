@@ -24,8 +24,9 @@
     "sha256": "6592f67b38e30ce2b6d02fa7bd35107476420decf839e9589772f0579b04c15a"
   },
   "TAB": {
-    "url": "https://github.com/NEZNAMY/TAB/releases/download/6.2.1/TAB.v6.2.1.jar",
-    "sha256": "0b6a21af6fd3b113c05821daaed00ff92234a84ca94b29b3aec0ef1bd313b8a9"
+    "url": "https://nightly.link/NEZNAMY/TAB/actions/artifacts/16554463881.zip",
+    "sha256": "68d390520b058db215920a74599d83c18e12f1408ef67211007d5e8b49f93eb9",
+    "commit": "9e8544866dff90a0d9dcdcc9633d006da56300c2"
   },
   "carpet": {
     "url": "https://github.com/gnembon/fabric-carpet/releases/download/v26.4/fabric-carpet-26.4%2Bv261209.jar",
@@ -34,5 +35,9 @@
   "PlaceholderAPI": {
     "url": "https://cdn.modrinth.com/data/lKEzGugV/versions/pIvQcXW8/PlaceholderAPI-2.12.3.jar",
     "sha256": "fde03259f5af6938f3c33eeb4d814000a1adabf1d2304ce14970be81f609a437"
+  },
+  "Velocity": {
+    "url": "https://fill-data.papermc.io/v1/objects/6622980619aead6af068aa92cc4d0b2078c1e1e58720d17afde213149397c9df/velocity-4.3.2-SNAPSHOT-59.jar",
+    "sha256": "6622980619aead6af068aa92cc4d0b2078c1e1e58720d17afde213149397c9df"
   }
 }

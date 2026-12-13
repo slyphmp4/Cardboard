@@ -48,6 +48,9 @@ def provision(directory, profile):
     if client.exists() and any(client.iterdir()):
         raise FileExistsError('Refusing to reuse a client directory')
     harness.write_server_properties(directory, secrets.token_hex(24))
+    # Commands and reconnects should not depend on hostile spawns on a flat map.
+    with (directory / 'server.properties').open('a') as properties:
+        properties.write('difficulty=peaceful\n')
     (directory / 'eula.txt').write_text('eula=true\n')
     digest = hashlib.md5(b'OfflinePlayer:DirectGuest', usedforsecurity=False).digest()
     guest = {'name': 'DirectGuest', 'uuid': str(uuid.UUID(bytes=digest, version=3))}
@@ -92,6 +95,7 @@ def connect(profile, client_log):
     for line in client.splitlines():
         if 'DIRECT_JOIN ' in line or 'DIRECT_CLIENT_PASS ' in line:
             print(line, flush=True)
+    return client
 
 
 def run(profile):
@@ -102,7 +106,7 @@ def run(profile):
     server, output = harness.start(directory, 'join', shutil.which('java'), launcher)
     try:
         asyncio.run(asyncio.wait_for(ping(), 12))
-        connect(profile, client_log)
+        client = connect(profile, client_log)
         log = console.read_text(errors='replace')
         if sum('DirectGuest' in line and 'logged in with entity id' in line for line in log.splitlines()) != 2:
             raise AssertionError('Server did not observe both joins')

@@ -32,29 +32,6 @@ jobs:
         with:
           cache-provider: basic
           cache-read-only: true
-      - name: Check published metadata for the test matrix
-        if: matrix.stack == 'velocity'
-        run: |
-          python3 - <<'PY'
-          import urllib.request, json
-          def data(url):
-              request = urllib.request.Request(url, headers={'User-Agent':'Cardboard-compatibility-CI/1.0 (https://github.com/slyphmp4/Cardboard)'})
-              return json.load(urllib.request.urlopen(request, timeout=30))
-          for slug in ('terralith', 'proxy-protocol-support', 'fabricproxy-lite'):
-              try:
-                  versions = data('https://api.modrinth.com/v2/project/' + slug + '/version')
-                  match = [v for v in versions if '26.4' in v['game_versions'] and 'fabric' in v['loaders']]
-                  print(slug, versions[0]['version_number'], [v['files'][0] for v in match[:1]])
-              except Exception as e:
-                  print(slug, e)
-          build = data('https://fill.papermc.io/v3/projects/velocity/versions/4.3.2-SNAPSHOT/builds/latest')
-          file = build['downloads']['server:default']
-          print('Velocity', file)
-          lock = 'tools/ci/release-stack.lock.json'
-          entries = json.load(open(lock))
-          entries['Velocity'] = dict(url=file['url'],sha256=file['checksums']['sha256'])
-          json.dump(entries, open(lock,'w'))
-          PY
       - name: Install software graphics
         run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers libvulkan1 libflite1 xcursor-themes
       - name: Build server and test client
@@ -63,6 +40,25 @@ jobs:
           ./gradlew -p tools/direct-client classes --no-daemon --max-workers=2
           jar=$(python3 -c 'from tools.ci.port263_hardening import production_jar; print(production_jar())')
           echo "EXPECTED_SHA=$(sha256sum "$jar" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+      - name: Inspect 26.4 death and experience hook targets
+        if: matrix.stack == 'velocity'
+        run: |
+          python3 - <<'PY'
+          import zipfile, pathlib, subprocess
+          for jar in (pathlib.Path.home()/'.gradle/caches/fabric-loom').rglob('*.jar'):
+              with zipfile.ZipFile(jar) as f:
+                  if 'net/minecraft/server/level/ServerPlayer.class' not in f.namelist() or '26.4' not in str(jar):
+                      continue
+              for name in ['server.level.ServerPlayer', 'world.entity.LivingEntity', 'world.entity.ExperienceOrb']:
+                  lines = subprocess.check_output(['javap','-classpath',str(jar),'-c','-p','net.minecraft.'+name],text=True)
+                  show = False
+                  for line in lines.splitlines():
+                      if line.startswith('  ') and not line.startswith('   '):
+                          show = any(s in line for s in (' void die(', ' void dropExperience(', ' void award('))
+                      if show and ('invoke' in line or 'getstatic' in line or line.startswith('  public')):
+                          print(line)
+              break
+          PY
       - name: Test restarts and guest login
         run: python3 tools/ci/release_stack.py "${{ matrix.stack }}"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a

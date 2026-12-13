@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import time
+import zipfile
 
 import direct_client as client
 import port263_hardening as harness
@@ -19,7 +20,16 @@ PLUGINS = ('CloverChat', 'CloverBadges', 'CloverReports', 'CloverRep', 'CloverGr
 def install(folder, name):
     folder.mkdir(exist_ok=True)
     artifact = LOCK[name]
-    harness.download(artifact['url'], folder / (name + '.jar'), 'sha256', artifact['sha256'])
+    jar = folder / (name + '.jar')
+    if name == 'TAB':
+        archive = folder.parent / 'tab-build.zip'
+        harness.download(artifact['url'], archive, 'sha256', artifact['sha256'])
+        with zipfile.ZipFile(archive) as build:
+            print('TAB build', artifact['commit'], build.namelist(), flush=True)
+            selected, = [f for f in build.namelist() if f.endswith('.jar') and '1.20.5' not in f]
+            jar.write_bytes(build.read(selected))
+    else:
+        harness.download(artifact['url'], jar, 'sha256', artifact['sha256'])
     print('INSTALLED', name, artifact['sha256'], flush=True)
 
 
@@ -89,6 +99,8 @@ def run(root, profile):
                 for name in PLUGINS:
                     if f'Enabling {name} v' not in log:
                         raise AssertionError(f'Plugin not enabled: {name}')
+                if 'is not supported.' in log or 'Unknown server version' in log:
+                    raise AssertionError('Plugin rejected this server version')
                 if 'CLOVERGRAVES_CARDBOARD_26_3_SELFTEST_PASS' not in log:
                     raise AssertionError('CloverGraves lifecycle probe failed')
             if profile == 'carpet' and 'carpet 26.4' not in log:
@@ -102,6 +114,10 @@ def run(root, profile):
                 log = console.read_text(errors='replace')
                 if sum('DirectGuest' in line and 'logged in with entity id' in line for line in log.splitlines()) != 2:
                     raise AssertionError('Missing guest connections')
+                harness.wait_until(lambda: console.read_text(errors='replace').count('DirectGuest lost connection:') == 2,
+                                   10, 'Missing guest disconnects')
+                if 'Timed out' in console.read_text(errors='replace'):
+                    raise AssertionError('Guest session timed out')
         finally:
             harness.stop(server, output)
         harness.verify_console_log(console)

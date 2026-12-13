@@ -13,6 +13,7 @@ import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.network.chat.Component;
 
 /** Two separate connections by a non-operator. Only the fixture profile loads the content mod. */
 public final class DirectClient implements ClientModInitializer {
@@ -20,6 +21,7 @@ public final class DirectClient implements ClientModInitializer {
     private final String profile = System.getProperty("cardboard.connectionProfile");
     private final boolean fixture = "fixture".equals(profile);
     private final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(180);
+    private long nextTreeReport;
     private int round = 1;
     private int stage;
     private long next;
@@ -68,6 +70,10 @@ public final class DirectClient implements ClientModInitializer {
             var context = connection.getSuggestionsProvider();
             if (stage == 1) {
                 var root = connection.commandSuggestions().parse("", context).parseResults().getContext().getRootNode();
+                if (now >= nextTreeReport) {
+                    System.out.println("DIRECT_TREE " + root.getChildren().stream().map(node -> node.getName()).sorted().toList());
+                    nextTreeReport = now + TimeUnit.SECONDS.toNanos(10);
+                }
                 if (root.getChild("help") == null || (fixture && root.getChild("cbjoinprobe") == null)) return;
                 if (root.getChild("op") != null || root.getChild("stop") != null || root.getChild("port263audit") != null
                         || root.getChild("cbpermprobe") != null)
@@ -110,6 +116,8 @@ public final class DirectClient implements ClientModInitializer {
                     }
                 }
             } else if (stage == 3) {
+                // Leaving the world alone can leave a live TCP channel on the proxy.
+                connection.getConnection().disconnect(Component.literal("Test client leaving"));
                 client.disconnect(new TitleScreen(), false);
                 stage = 4;
             }
