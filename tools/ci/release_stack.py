@@ -72,8 +72,9 @@ announce-proxy-commands = false
     if process.returncode:
         raise RuntimeError(f'Velocity exit status {process.returncode}')
     harness.verify_console_log(log)
-    if log.read_text(errors='replace').count('DirectGuest -> cardboard has connected') != 2:
-        raise AssertionError('Proxy did not open exactly two backend sessions')
+    expected = 3 if phase == 'initial' else 2
+    if log.read_text(errors='replace').count('DirectGuest -> cardboard has connected') != expected:
+        raise AssertionError(f'Expected {expected} backend connection attempts through Velocity')
 
 
 def run(root, profile):
@@ -117,15 +118,22 @@ def run(root, profile):
                 session = client.connect('cardboard', root / f'client-{phase}.log', stack=profile, phase=phase)
                 if profile == 'clover':
                     for round_id in (1, 2):
-                        if not any('[CHAT]' in line and f'ReleaseGuest{round_id}' in line for line in session.splitlines()):
-                            raise AssertionError(f'No chat delivery for round {round_id}')
-            harness.wait_until(lambda: console.read_text(errors='replace').count('DirectGuest lost connection:') == 2,
+                        if sum('[CHAT]' in line and f'ReleaseGuest{round_id}' in line for line in session.splitlines()) != 1:
+                            raise AssertionError(f'Expected one chat delivery for round {round_id}')
+            harness.wait_until(lambda: console.read_text(errors='replace').count('STACK_QUIT round=') == 2,
                                10, 'Missing guest disconnects')
             log = console.read_text(errors='replace')
             if sum('DirectGuest' in line and 'logged in with entity id' in line for line in log.splitlines()) != 2:
                 raise AssertionError('Missing guest connections')
+            if phase == 'initial' and profile == 'velocity':
+                if log.count('STACK_DENIED_ONCE') != 1 or session.count('STACK_REJECTED') != 1:
+                    raise AssertionError('Expected exactly one guest rejection before joining through Velocity')
+            if sum('[Server thread/INFO]: DirectGuest lost connection:' in line for line in log.splitlines()) != 2:
+                raise AssertionError('Expected exactly two clean guest disconnects')
             if 'Timed out' in log or 'handleDisconnection() called twice' in log:
                 raise AssertionError('Guest session did not close cleanly')
+            if log.count('STACK_JOIN ') != 2:
+                raise AssertionError('Expected exactly two guest join events')
             for n in (1, 2):
                 for marker in ('STACK_STATE_PASS', 'STACK_QUIT'):
                     if log.count(f'{marker} round={n}') != 1:

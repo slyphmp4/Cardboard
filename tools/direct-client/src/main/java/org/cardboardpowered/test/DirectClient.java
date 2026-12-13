@@ -8,6 +8,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ConnectScreen;
+import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
@@ -25,6 +26,7 @@ public final class DirectClient implements ClientModInitializer {
     private final boolean release = !stack.isEmpty();
     private final boolean initial = "initial".equals(System.getProperty("cardboard.releasePhase"));
     private final String expected = fixture ? "ready" : release ? "cbverify" : "help";
+    private boolean expectRejection = initial && "velocity".equals(stack);
     private long nextTreeReport;
     private int round = 1;
     private int stage;
@@ -49,7 +51,16 @@ public final class DirectClient implements ClientModInitializer {
                 if (!client.isGameLoadFinished() || client.gui.overlay() != null) return;
                 ConnectScreen.startConnecting(new TitleScreen(), client, ServerAddress.parseString(ADDRESS),
                         new ServerData("Direct server smoke", ADDRESS, ServerData.Type.LAN), false, null);
-                stage = 1;
+                stage = expectRejection ? 11 : 1;
+                return;
+            }
+            if (stage == 11) {
+                if (client.player != null || client.level != null) throw new AssertionError("Rejected guest entered a world");
+                if (!(client.gui.screen() instanceof DisconnectedScreen)) return;
+                System.out.println("STACK_REJECTED");
+                expectRejection = false;
+                next = now + TimeUnit.SECONDS.toNanos(2);
+                stage = 0;
                 return;
             }
             if (stage == 4) {
@@ -59,7 +70,8 @@ public final class DirectClient implements ClientModInitializer {
                     stage = 5;
                     client.stop();
                 } else {
-                    next = now + TimeUnit.SECONDS.toNanos(1);
+                    // CloverChat enforces five seconds between guest commands.
+                    next = now + TimeUnit.SECONDS.toNanos("clover".equals(stack) ? 6 : 1);
                     stage = 0;
                 }
                 return;
@@ -126,7 +138,7 @@ public final class DirectClient implements ClientModInitializer {
                 stage = 9;
             } else if (stage == 9) {
                 client.player.respawn();
-                next = now + TimeUnit.SECONDS.toNanos(2);
+                next = now + TimeUnit.SECONDS.toNanos("clover".equals(stack) ? 6 : 2);
                 stage = 10;
             } else if (stage == 10) {
                 if (client.player.isDeadOrDying()) throw new AssertionError("Still dead after respawn");

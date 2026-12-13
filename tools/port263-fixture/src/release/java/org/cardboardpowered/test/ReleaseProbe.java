@@ -18,6 +18,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
@@ -32,6 +33,8 @@ public final class ReleaseProbe extends JavaPlugin implements Listener {
     private final boolean clover = stack.equals("clover");
     private final boolean carpet = stack.equals("carpet");
     private final boolean restart = Boolean.getBoolean("cardboard.testRestart");
+    private final java.util.concurrent.atomic.AtomicBoolean denyOnce =
+            new java.util.concurrent.atomic.AtomicBoolean(stack.equals("velocity") && !restart);
     private int joins, quits, deaths, respawns;
     private boolean cancel;
     private Location graveSite;
@@ -43,6 +46,13 @@ public final class ReleaseProbe extends JavaPlugin implements Listener {
     @Override public void onEnable() {
         require(List.of("clover", "carpet", "velocity").contains(stack), "Missing test stack");
         Bukkit.getPluginManager().registerEvents(this, this);
+    }
+
+    @EventHandler public void onLogin(AsyncPlayerPreLoginEvent event) {
+        if (GUEST.equals(event.getUniqueId()) && denyOnce.compareAndSet(true, false)) {
+            event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, net.kyori.adventure.text.Component.text("Release check"));
+            getLogger().info("STACK_DENIED_ONCE");
+        }
     }
 
     @EventHandler public void onJoin(PlayerJoinEvent event) {
