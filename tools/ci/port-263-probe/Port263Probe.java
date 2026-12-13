@@ -77,7 +77,6 @@ public final class Port263Probe extends JavaPlugin {
             require(!world.loadChunk(distantX, distantZ, false), "loadChunk(generate=false) accepted absent terrain");
             require(!world.isChunkGenerated(distantX, distantZ) && !world.isChunkLoaded(distantX, distantZ),
                     "A read-only query or failed load created a chunk");
-            verifyBlockEvents(world, location);
             AtomicBoolean completed = new AtomicBoolean();
             world.getChunkGenerationStateAsync(distantX, distantZ).whenComplete((state, error) ->
                     getServer().getScheduler().runTask(this, () -> {
@@ -85,7 +84,7 @@ public final class Port263Probe extends JavaPlugin {
                     if (error != null) throw new AssertionError("Async chunk query failed", error);
                     require(state == ChunkGenerationState.NOT_GENERATED, "Distant chunk unexpectedly exists");
                     require(!world.isChunkLoaded(distantX, distantZ), "Query loaded a chunk");
-                    verifyWaterFlow(world, () -> {
+                    verifyTickingBlocks(world, () -> {
                         completed.set(true);
                         getLogger().info("PORT_263_PROBE_OK");
                     });
@@ -101,13 +100,13 @@ public final class Port263Probe extends JavaPlugin {
         }
     }
 
-    private void verifyBlockEvents(World world, org.bukkit.Location location) {
+    private void verifyBlockEvents(World world, org.bukkit.block.Block block) {
         var item = new ItemStack(Material.SNOWBALL, 2);
-        var block = location.clone().add(0, 4, 0).getBlock();
         var saved = block.getState();
         class Dispenses implements org.bukkit.event.Listener {
             int calls;
             int launches;
+            org.bukkit.entity.Snowball launched;
             int shearCalls;
             boolean cancel = true;
             boolean cancelShear = true;
@@ -119,7 +118,10 @@ public final class Port263Probe extends JavaPlugin {
             }
             @org.bukkit.event.EventHandler
             public void launch(org.bukkit.event.entity.ProjectileLaunchEvent event) {
-                if (event.getEntity() instanceof org.bukkit.entity.Snowball) launches++;
+                if (event.getEntity() instanceof org.bukkit.entity.Snowball ball) {
+                    launches++;
+                    launched = ball;
+                }
             }
             @org.bukkit.event.EventHandler
             public void dispense(org.bukkit.event.block.BlockDispenseEvent event) {
@@ -157,6 +159,7 @@ public final class Port263Probe extends JavaPlugin {
                 require(balls.size() == 1 && events.launches == 1, "Expected one dispensed snowball, launches=" + events.launches
                         + ", nearby=" + world.getNearbyEntities(block.getLocation(), 3, 3, 3).stream().map(org.bukkit.entity.Entity::getType).toList());
                 var ball = balls.iterator().next();
+                require(ball.equals(events.launched) && ball.isValid(), "Launched snowball did not enter the world");
                 require(ball.getShooter() instanceof org.bukkit.projectiles.BlockProjectileSource source
                         && block.equals(source.getBlock()), "Missing dispenser shooter");
                 require(ball.getVelocity().getY() > 0.5, "Dispense velocity change was ignored");
@@ -191,7 +194,7 @@ public final class Port263Probe extends JavaPlugin {
         getLogger().info("PORT_263_BLOCKS_OK");
     }
 
-    private void verifyWaterFlow(World world, Runnable complete) {
+    private void verifyTickingBlocks(World world, Runnable complete) {
         var spawn = world.getSpawnLocation();
         var source = world.getBlockAt((spawn.getBlockX() & ~15) + 8, world.getMaxHeight() - 8,
                 (spawn.getBlockZ() & ~15) + 8);
@@ -235,6 +238,10 @@ public final class Port263Probe extends JavaPlugin {
                             require(gate.calls > 0 && target.isEmpty() && source.getType() == Material.WATER,
                                     "Cancelled water flow changed a block or did not fire");
                             getLogger().info("PORT_263_FLOW_OK cancelled=" + gate.calls);
+                            // The random spawn point can be on a chunk edge. Exercise the
+                            // dispenser in the center of this ticketed, ticking chunk so
+                            // its projectile and the shear target stay in the same section.
+                            verifyBlockEvents(world, source.getRelative(0, -12, 0));
                             complete.run();
                         } catch (Throwable failure) {
                             fail(failure);
