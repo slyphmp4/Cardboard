@@ -351,6 +351,8 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
         }
         if (fixtureInstalled) {
             verifyWorldAccessors(world);
+            EntityEventProbes.verify(world, this, (name, action) -> check(name, action::run));
+            EntityEventProbes.verifyNative(world, this, (name, action) -> check(name, action::run));
             WorldRayTraceProbes.verify(world, this, (name, action) -> check(name, action::run));
             ItemDropProbes.verify(world, this, (name, action) -> check(name, action::run));
             TreeProbes.verify(world, this, (name, action) -> check(name, action::run));

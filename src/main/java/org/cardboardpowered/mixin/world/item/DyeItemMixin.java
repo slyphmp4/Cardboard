@@ -31,13 +31,15 @@ public class DyeItemMixin {
     public InteractionResult interactLivingEntity(ItemStack itemstack, Player entityhuman, LivingEntity entityliving, InteractionHand enumhand) {
         if (!(entityliving instanceof Sheep)) return InteractionResult.PASS;
 
-        DyeColor dyeColor = (DyeColor) itemstack.get(DataComponents.DYE);
+        DyeColor dyeColor = itemstack.get(DataComponents.DYE);
+        if (dyeColor == null) return InteractionResult.PASS;
         
         Sheep entitysheep = (Sheep) entityliving;
         if (entitysheep.isAlive() && !entitysheep.isSheared() && entitysheep.getColor() != dyeColor) {
             if (!entityhuman.level().isClientSide()) {
                 byte bColor = (byte) dyeColor.getId();
-                SheepDyeWoolEvent event = new SheepDyeWoolEvent((org.bukkit.entity.Sheep) ((EntityBridge)entitysheep).getBukkitEntity(), org.bukkit.DyeColor.getByWoolData(bColor));
+                SheepDyeWoolEvent event = new SheepDyeWoolEvent((org.bukkit.entity.Sheep) ((EntityBridge)entitysheep).getBukkitEntity(), org.bukkit.DyeColor.getByWoolData(bColor),
+                        (org.bukkit.entity.Player) ((EntityBridge) entityhuman).getBukkitEntity());
                 Bukkit.getServer().getPluginManager().callEvent(event);
                 if (event.isCancelled()) return InteractionResult.PASS;
 

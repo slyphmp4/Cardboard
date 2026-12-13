@@ -1,5 +1,8 @@
 package org.cardboardpowered.mixin.world.entity.projectile;
 
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import net.minecraft.world.entity.projectile.ProjectileDeflection;
 import org.bukkit.projectiles.ProjectileSource;
 import org.cardboardpowered.mixin.world.entity.EntityMixin;
 import org.spongepowered.asm.mixin.Mixin;
@@ -28,21 +31,22 @@ public class ProjectileMixin extends EntityMixin {
 
     @org.spongepowered.asm.mixin.Unique private boolean cardboard$cancelledHit;
 
-    @Inject(method = "hitTargetOrDeflectSelf", at = @At("HEAD"), cancellable = true)
-    private void cardboard$beforeHit(HitResult result,
-            org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<net.minecraft.world.entity.projectile.ProjectileDeflection> cir) {
+    @WrapMethod(method = "hitTargetOrDeflectSelf")
+    private ProjectileDeflection cardboard$beforeHit(HitResult result, Operation<ProjectileDeflection> original) {
         Projectile projectile = (Projectile) (Object) this;
-        if (projectile.level().isClientSide()) return;
-        var event = CraftEventFactory.callProjectileHitEvent(projectile, result);
-        this.cardboard$cancelledHit = event != null && event.isCancelled();
-        if (this.cardboard$cancelledHit && result.getType() == HitResult.Type.ENTITY) {
-            cir.setReturnValue(net.minecraft.world.entity.projectile.ProjectileDeflection.NONE);
-        }
-    }
+        if (projectile.level().isClientSide()) return original.call(result);
 
-    @Shadow
-    protected void onHitBlock(BlockHitResult hit) {
-        throw new AssertionError("Mixin shadow");
+        boolean previous = this.cardboard$cancelledHit;
+        try {
+            var event = CraftEventFactory.fireProjectileHitEvent(projectile, result);
+            this.cardboard$cancelledHit = event != null && event.isCancelled();
+            if (this.cardboard$cancelledHit && result.getType() == HitResult.Type.ENTITY) {
+                return ProjectileDeflection.NONE;
+            }
+            return original.call(result);
+        } finally {
+            this.cardboard$cancelledHit = previous;
+        }
     }
 
     @Inject(method = "onHitBlock", at = @At("HEAD"), cancellable = true)

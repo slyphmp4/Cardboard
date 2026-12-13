@@ -299,7 +299,12 @@ public class CraftEventFactory {
         return !event.isCancelled();
     }
 
-    public static @Nullable ProjectileHitEvent callProjectileHitEvent(Entity entity, HitResult position) {
+    // Keep the existing 26.3 binary descriptor for plugins that call the factory directly.
+    public static void callProjectileHitEvent(Entity entity, HitResult position) {
+        fireProjectileHitEvent(entity, position);
+    }
+
+    public static @Nullable ProjectileHitEvent fireProjectileHitEvent(Entity entity, HitResult position) {
         if (position.getType() == Type.MISS) return null;
 
         Block hitBlock = null;

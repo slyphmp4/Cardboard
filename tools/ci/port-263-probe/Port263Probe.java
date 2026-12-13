@@ -77,6 +77,7 @@ public final class Port263Probe extends JavaPlugin {
             require(!world.loadChunk(distantX, distantZ, false), "loadChunk(generate=false) accepted absent terrain");
             require(!world.isChunkGenerated(distantX, distantZ) && !world.isChunkLoaded(distantX, distantZ),
                     "A read-only query or failed load created a chunk");
+            verifyBlockEvents(world, location);
             AtomicBoolean completed = new AtomicBoolean();
             world.getChunkGenerationStateAsync(distantX, distantZ).whenComplete((state, error) ->
                     getServer().getScheduler().runTask(this, () -> {
@@ -84,18 +85,150 @@ public final class Port263Probe extends JavaPlugin {
                     if (error != null) throw new AssertionError("Async chunk query failed", error);
                     require(state == ChunkGenerationState.NOT_GENERATED, "Distant chunk unexpectedly exists");
                     require(!world.isChunkLoaded(distantX, distantZ), "Query loaded a chunk");
-                    getLogger().info("PORT_263_PROBE_OK");
+                    verifyWaterFlow(world, () -> {
+                        completed.set(true);
+                        getLogger().info("PORT_263_PROBE_OK");
+                    });
                 } catch (Throwable failure) {
                     fail(failure);
-                } finally {
-                    completed.set(true);
                 }
             }));
             getServer().getScheduler().runTaskLater(this, () -> {
-                if (!completed.get()) fail(new AssertionError("Async chunk query did not complete"));
+                if (!completed.get()) fail(new AssertionError("Async chunk or fluid probe did not complete"));
             }, 200L);
         } catch (Throwable failure) {
             fail(failure);
+        }
+    }
+
+    private void verifyBlockEvents(World world, org.bukkit.Location location) {
+        var item = new ItemStack(Material.SNOWBALL, 2);
+        var block = location.clone().add(0, 4, 0).getBlock();
+        var saved = block.getState();
+        class Dispenses implements org.bukkit.event.Listener {
+            int calls;
+            int launches;
+            boolean cancel = true;
+            @org.bukkit.event.EventHandler
+            public void launch(org.bukkit.event.entity.ProjectileLaunchEvent event) {
+                if (event.getEntity() instanceof org.bukkit.entity.Snowball) launches++;
+            }
+            @org.bukkit.event.EventHandler
+            public void dispense(org.bukkit.event.block.BlockDispenseEvent event) {
+                if (!event.getBlock().equals(block)) return;
+                calls++;
+                event.setCancelled(cancel);
+                event.setVelocity(new org.bukkit.util.Vector(0, 1, 0));
+            }
+        }
+        var events = new Dispenses();
+        try {
+            block.setType(Material.JUKEBOX, false);
+            var box = (org.bukkit.block.Jukebox) block.getState();
+            box.getSnapshotInventory().setRecord(new ItemStack(Material.MUSIC_DISC_13));
+            require(box.getInventory().getRecord() == null, "Snapshot wrote directly to the live jukebox");
+            require(box.update(true, false), "Jukebox update failed");
+            require(box.getInventory().getRecord().getType() == Material.MUSIC_DISC_13, "Jukebox lost its record");
+            box.getInventory().setRecord(null);
+            require(box.getInventory().getRecord() == null, "Jukebox removal left an item behind");
+
+            block.setType(Material.DISPENSER, false);
+            var dispenser = (org.bukkit.block.Dispenser) block.getState();
+            var inventory = dispenser.getInventory();
+            inventory.setItem(0, item);
+            Bukkit.getPluginManager().registerEvents(events, this);
+            require(dispenser.dispense() && events.calls == 1, "Expected a single cancelled dispense event");
+            require(inventory.getItem(0).getAmount() == 2, "Cancelled dispense consumed an item");
+            require(events.launches == 0 && world.getNearbyEntitiesByType(org.bukkit.entity.Snowball.class, block.getLocation(), 3).isEmpty(),
+                    "Cancelled dispense spawned an snowball");
+            events.cancel = false;
+            require(dispenser.dispense() && events.calls == 2, "Expected a single successful dispense event");
+            require(inventory.getItem(0).getAmount() == 1, "Incorrect successful dispense count");
+            var balls = world.getNearbyEntitiesByType(org.bukkit.entity.Snowball.class, block.getLocation(), 3);
+            try {
+                require(balls.size() == 1 && events.launches == 1, "Expected one dispensed snowball, launches=" + events.launches
+                        + ", nearby=" + world.getNearbyEntities(block.getLocation(), 3, 3, 3).stream().map(org.bukkit.entity.Entity::getType).toList());
+                var ball = balls.iterator().next();
+                require(ball.getShooter() instanceof org.bukkit.projectiles.BlockProjectileSource source
+                        && block.equals(source.getBlock()), "Missing dispenser shooter");
+                require(ball.getVelocity().getY() > 0.5, "Dispense velocity change was ignored");
+            } finally {
+                balls.forEach(org.bukkit.entity.Entity::remove);
+            }
+            inventory.clear();
+            inventory.setItem(0, new ItemStack(Material.SHEARS));
+            events.cancel = true;
+            require(dispenser.dispense() && events.calls == 3, "Duplicate shears dispense event");
+            require(inventory.getItem(0).getType() == Material.SHEARS, "Cancelled shears changed the slot");
+            events.cancel = false;
+            require(dispenser.dispense() && events.calls == 4, "Shears fired a second dispense event");
+            inventory.clear();
+        } finally {
+            org.bukkit.event.HandlerList.unregisterAll(events);
+            saved.update(true, false);
+        }
+        getLogger().info("PORT_263_BLOCKS_OK");
+    }
+
+    private void verifyWaterFlow(World world, Runnable complete) {
+        var spawn = world.getSpawnLocation();
+        var source = world.getBlockAt((spawn.getBlockX() & ~15) + 8, world.getMaxHeight() - 8,
+                (spawn.getBlockZ() & ~15) + 8);
+        var target = source.getRelative(0, -1, 0);
+        var chunk = source.getChunk();
+        boolean added = world.addPluginChunkTicket(chunk.getX(), chunk.getZ(), this);
+        var saved = new java.util.ArrayList<org.bukkit.block.BlockState>();
+        class Gate implements org.bukkit.event.Listener {
+            int calls;
+            @org.bukkit.event.EventHandler
+            public void flow(org.bukkit.event.block.BlockFromToEvent event) {
+                if (event.getBlock().equals(source) && event.getToBlock().equals(target)) {
+                    calls++;
+                    event.setCancelled(true);
+                }
+            }
+        }
+        var gate = new Gate();
+        Runnable cleanup = () -> {
+            org.bukkit.event.HandlerList.unregisterAll(gate);
+            for (var state : saved.reversed()) state.update(true, false);
+            if (added) world.removePluginChunkTicket(chunk.getX(), chunk.getZ(), this);
+        };
+        try {
+            // Seal a vertical channel so no other source can fill the cell under test.
+            for (int y = -2; y <= 0; y++) for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) {
+                var cell = source.getRelative(x, y, z);
+                saved.add(cell.getState());
+                cell.setType(x == 0 && z == 0 && y > -2 ? Material.AIR : Material.STONE, false);
+            }
+            source.setType(Material.WATER, true);
+            getServer().getScheduler().runTaskLater(this, () -> {
+                try {
+                    require(target.getType() == Material.WATER, "Water did not spread without listeners");
+                    source.setType(Material.AIR, false);
+                    target.setType(Material.AIR, false);
+                    Bukkit.getPluginManager().registerEvents(gate, this);
+                    source.setType(Material.WATER, true);
+                    getServer().getScheduler().runTaskLater(this, () -> {
+                        try {
+                            require(gate.calls > 0 && target.isEmpty() && source.getType() == Material.WATER,
+                                    "Cancelled water flow changed a block or did not fire");
+                            getLogger().info("PORT_263_FLOW_OK cancelled=" + gate.calls);
+                            complete.run();
+                        } catch (Throwable failure) {
+                            fail(failure);
+                        } finally {
+                            cleanup.run();
+                        }
+                    }, 16L);
+                } catch (Throwable failure) {
+                    cleanup.run();
+                    fail(failure);
+                }
+            }, 16L);
+        } catch (RuntimeException | Error failure) {
+            cleanup.run();
+            throw failure;
         }
     }
 
