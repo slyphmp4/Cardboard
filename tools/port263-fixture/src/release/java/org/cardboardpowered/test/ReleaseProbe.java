@@ -83,6 +83,12 @@ public final class ReleaseProbe extends JavaPlugin implements Listener {
             return;
         }
         deaths++;
+        getLogger().info("STACK_DEATH round=" + joins);
+        if (restart && carpet) {
+            require(event.getKeepInventory() == (joins == 1) && event.getKeepLevel() == (joins == 1),
+                    "Death event did not inherit keepInventory");
+            return;
+        }
         event.deathMessage(null);
         if (carpet) {
             event.getDrops().clear();
@@ -98,7 +104,6 @@ public final class ReleaseProbe extends JavaPlugin implements Listener {
                 event.setShouldDropExperience(false);
             }
         }
-        getLogger().info("STACK_DEATH round=" + joins);
     }
 
     @EventHandler public void onRespawn(PlayerRespawnEvent event) {
@@ -127,6 +132,10 @@ public final class ReleaseProbe extends JavaPlugin implements Listener {
     }
 
     private static void checkDrops(Player player, int expected) {
+        checkDrops(player, expected, 0, 0);
+    }
+
+    private static void checkDrops(Player player, int expected, int diamonds, int gold) {
         int xp = 0;
         for (ExperienceOrb orb : player.getWorld().getEntitiesByClass(ExperienceOrb.class)) {
             xp += orb.getExperience() * orb.getCount();
@@ -134,15 +143,25 @@ public final class ReleaseProbe extends JavaPlugin implements Listener {
         }
         require(xp == expected, "Expected " + expected + " XP on ground, got " + xp);
         for (Item item : player.getWorld().getEntitiesByClass(Item.class)) {
-            Material type = item.getItemStack().getType();
-            require(type != Material.DIAMOND && type != Material.GOLD_INGOT, "Item dropped twice");
+            ItemStack stack = item.getItemStack();
+            if (stack.getType() == Material.DIAMOND) diamonds -= stack.getAmount();
+            else if (stack.getType() == Material.GOLD_INGOT) gold -= stack.getAmount();
+            else continue;
+            item.remove();
         }
+        require(diamonds == 0 && gold == 0, "Mismatch in dropped items: " + diamonds + ", " + gold);
     }
 
     private void die(Player player) {
-        seed(player);
+        if (restart) {
+            check(player, 3, 2, 10);
+            require(player.getWorld().setGameRule(org.bukkit.GameRules.KEEP_INVENTORY, joins == 1),
+                    "Cannot set keepInventory");
+        } else {
+            seed(player);
+        }
         DamageSource source = DamageSource.builder(DamageType.GENERIC).build();
-        if (carpet && joins == 1) {
+        if (carpet && !restart && joins == 1) {
             cancel = true;
             try {
                 player.kill(source);
@@ -156,6 +175,12 @@ public final class ReleaseProbe extends JavaPlugin implements Listener {
         graveSite = player.getLocation();
         player.kill(source);
         require(player.getHealth() <= 0 && deaths == joins, "Missing or duplicate death event");
+        if (restart) {
+            if (joins == 1) checkDrops(player, 0);
+            else checkDrops(player, 70, 3, 2);
+            getLogger().info("STACK_DEFAULT_DROPS_PASS keepInventory=" + (joins == 1));
+            return;
+        }
         checkDrops(player, carpet && joins == 1 ? 7 : 0);
         if (clover) check(player, 0, 0, 0);
         if (carpet && joins == 1) check(player, 0, 2, 10);
@@ -199,12 +224,13 @@ public final class ReleaseProbe extends JavaPlugin implements Listener {
         require(Integer.parseInt(args[1]) == joins && joins == quits + 1, "Unexpected connection order");
         try {
             if (args[0].equals("alive")) {
-                require(!restart && respawns == joins && deaths == joins && p.getHealth() > 0, "Respawn failed");
+                require(respawns == joins && deaths == joins && p.getHealth() > 0, "Respawn failed");
                 if (clover) grave(p, false);
-                else if (joins == 1) check(p, 0, 2, 3);
+                else if (restart && joins == 2) check(p, 0, 0, 0);
+                else if (!restart && joins == 1) check(p, 0, 2, 3);
                 else check(p, 3, 2, 10);
             } else if (args[0].equals("ready")) {
-                if (!restart && (carpet || (clover && joins == 1))) {
+                if (carpet || (!restart && clover && joins == 1)) {
                     die(p);
                     return true;
                 }

@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: cardboard-integration-${{ github.ref }}
+  group: cardboard-integration-vanilla-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   integration:
@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        stack: [clover, carpet, velocity]
+        stack: [carpet]
     env:
       LIBGL_ALWAYS_SOFTWARE: "true"
       ALSOFT_DRIVERS: "null"

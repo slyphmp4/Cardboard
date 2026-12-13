@@ -108,7 +108,7 @@ public final class DirectClient implements ClientModInitializer {
                 System.out.println("DIRECT_JOIN " + profile + " round=" + round + " tab=" + expected);
                 if (fixture) {
                     stage = 6;
-                } else if (initial && ("carpet".equals(stack) || ("clover".equals(stack) && round == 1))) {
+                } else if ("carpet".equals(stack) || (initial && "clover".equals(stack) && round == 1)) {
                     stage = 8;
                 } else {
                     next = now + TimeUnit.SECONDS.toNanos(2);

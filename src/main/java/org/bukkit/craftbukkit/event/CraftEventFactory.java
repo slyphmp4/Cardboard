@@ -547,12 +547,18 @@ public class CraftEventFactory {
         return event;
     }
 
-    public static PlayerDeathEvent callPlayerDeathEvent(ServerPlayer victim, DamageSource damageSource, List<org.bukkit.inventory.ItemStack> drops,
-                                                        net.kyori.adventure.text.Component deathMessage, boolean showMessages, boolean keepInventory) {
-        CraftPlayer entity = (CraftPlayer) ((ServerPlayerBridge)victim).getBukkitEntity();
-        
+    public static PlayerDeathEvent callPlayerDeathEvent(ServerPlayer victim, DamageSource damageSource,
+            List<org.bukkit.inventory.ItemStack> drops, String deathMessage, boolean keepInventory) {
+        return callPlayerDeathEvent(victim, damageSource, drops,
+                net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection().deserializeOrNull(deathMessage),
+                victim.level().getGameRules().get(net.minecraft.world.level.gamerules.GameRules.SHOW_DEATH_MESSAGES), keepInventory);
+    }
+
+    public static PlayerDeathEvent callPlayerDeathEvent(ServerPlayer victim, DamageSource damageSource,
+            List<org.bukkit.inventory.ItemStack> drops, net.kyori.adventure.text.Component deathMessage,
+            boolean showMessages, boolean keepInventory) {
+        CraftPlayer entity = (CraftPlayer) ((ServerPlayerBridge) victim).getBukkitEntity();
         CraftDamageSource bukkitDamageSource = new CraftDamageSource(damageSource);
-        
         int reward = victim.skipDropExperience ? 0 : ((LivingEntityBridge) victim).getExpReward();
         PlayerDeathEvent event = new PlayerDeathEvent(entity, bukkitDamageSource, drops, reward, 0, deathMessage, showMessages);
         event.setKeepInventory(keepInventory);

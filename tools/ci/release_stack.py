@@ -138,7 +138,9 @@ def run(root, profile):
                 for marker in ('STACK_STATE_PASS', 'STACK_QUIT'):
                     if log.count(f'{marker} round={n}') != 1:
                         raise AssertionError(f'Expected exactly one {marker} in round {n}')
-            expected = {'carpet': 2, 'clover': 1, 'velocity': 0}[profile] if phase == 'initial' else 0
+            expected = 2 if profile == 'carpet' else int(profile == 'clover' and phase == 'initial')
+            if profile == 'carpet' and phase == 'restart' and log.count('STACK_DEFAULT_DROPS_PASS') != 2:
+                raise AssertionError('Expected keepInventory on and off to match vanilla defaults')
             if log.count('STACK_DEATH round=') != expected or log.count('STACK_RESPAWN round=') != expected:
                 raise AssertionError('Unexpected number of death/respawn events')
             if profile == 'clover' and phase == 'restart' and log.count('STACK_GRAVE_RECOVERED') != 1:
