@@ -134,11 +134,17 @@ final class EntityEventProbes {
                 require(pig.getEntitySpawnReason() == CreatureSpawnEvent.SpawnReason.CUSTOM, "Lost custom spawn reason");
                 var nms = handle(pig);
                 var clear = nms.getClass().getMethod("clearFreeze");
+                var snow = Class.forName("org.cardboardpowered.test.Port263Fixture")
+                        .getMethod("applyPowderSnow", Class.forName("net.minecraft.world.entity.Entity"));
                 pig.setFreezeTicks(11);
                 pig.lockFreezeTicks(true);
+                snow.invoke(null, nms);
+                require(pig.getFreezeTicks() == 11, "Powder snow advanced a locked counter");
                 clear.invoke(nms);
                 require(pig.getFreezeTicks() == 11, "Freeze lock allowed clearing");
                 pig.lockFreezeTicks(false);
+                snow.invoke(null, nms);
+                require(pig.getFreezeTicks() == 12, "Unlock did not allow powder snow to increment the counter");
                 clear.invoke(nms);
                 require(pig.getFreezeTicks() == 0, "Unlock did not allow clearing");
             }

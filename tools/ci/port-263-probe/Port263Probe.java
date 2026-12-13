@@ -108,7 +108,15 @@ public final class Port263Probe extends JavaPlugin {
         class Dispenses implements org.bukkit.event.Listener {
             int calls;
             int launches;
+            int shearCalls;
             boolean cancel = true;
+            boolean cancelShear = true;
+            @org.bukkit.event.EventHandler
+            public void shear(org.bukkit.event.block.BlockShearEntityEvent event) {
+                if (!event.getBlock().equals(block)) return;
+                shearCalls++;
+                event.setCancelled(cancelShear);
+            }
             @org.bukkit.event.EventHandler
             public void launch(org.bukkit.event.entity.ProjectileLaunchEvent event) {
                 if (event.getEntity() instanceof org.bukkit.entity.Snowball) launches++;
@@ -161,7 +169,20 @@ public final class Port263Probe extends JavaPlugin {
             require(dispenser.dispense() && events.calls == 3, "Duplicate shears dispense event");
             require(inventory.getItem(0).getType() == Material.SHEARS, "Cancelled shears changed the slot");
             events.cancel = false;
-            require(dispenser.dispense() && events.calls == 4, "Shears fired a second dispense event");
+            var facing = ((org.bukkit.block.data.Directional) block.getBlockData()).getFacing();
+            var sheep = world.spawn(block.getRelative(facing).getLocation().add(0.5, 0, 0.5), org.bukkit.entity.Sheep.class);
+            try {
+                sheep.setAdult();
+                sheep.setSheared(false);
+                var shears = inventory.getItem(0).clone();
+                require(dispenser.dispense() && events.calls == 4 && events.shearCalls == 1, "Missing or duplicate shear event");
+                require(!sheep.isSheared() && shears.equals(inventory.getItem(0)), "Cancelled shear changed sheep or shears");
+                events.cancelShear = false;
+                require(dispenser.dispense() && events.calls == 5 && events.shearCalls == 2, "Wrong second shear count");
+                require(sheep.isSheared() && !shears.equals(inventory.getItem(0)), "Allowed shear did not consume durability");
+            } finally {
+                sheep.remove();
+            }
             inventory.clear();
         } finally {
             org.bukkit.event.HandlerList.unregisterAll(events);

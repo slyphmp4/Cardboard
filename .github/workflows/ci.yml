@@ -409,9 +409,6 @@ jobs:
       - name: Verify access widener and required Minecraft mixin descriptors
         run: |
           mc="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/fabric-loom/26.3/minecraft-merged.jar"
-          for type in net.minecraft.world.entity.InsideBlockEffectType net.minecraft.world.item.TridentItem net.minecraft.core.dispenser.ProjectileDispenseBehavior net.minecraft.core.dispenser.ShearsDispenseItemBehavior net.minecraft.world.level.material.FlowingFluid; do
-            javap -p -c -classpath "$mc" "$type" | awk '/^  [^ ]/ {method=$0} /setTicksFrozen|spreadTo\(|tryShearEntity|push:|spawnProjectile|shoot:/ {print method, $0}'
-          done
           java tools/ci/CheckAccessWidener.java "$mc"
           java tools/ci/CheckMixinTargets.java "$mc"
 

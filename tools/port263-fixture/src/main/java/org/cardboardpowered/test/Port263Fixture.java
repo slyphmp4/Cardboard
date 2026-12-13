@@ -21,6 +21,10 @@ import net.minecraft.world.level.block.state.BlockBehaviour;
 
 /** A real independent mod: no Cardboard internals or Bukkit on its classpath. */
 public final class Port263Fixture implements ModInitializer {
+    public static void applyPowderSnow(net.minecraft.world.entity.Entity entity) {
+        net.minecraft.world.entity.InsideBlockEffectType.FREEZE.effect().accept(entity);
+    }
+
     public static final Identifier ID = Identifier.fromNamespaceAndPath("cardboard_port263_fixture", "probe");
     public static final EntityType<FixturePig> PIG = Registry.register(BuiltInRegistries.ENTITY_TYPE, ID,
             EntityType.Builder.of(FixturePig::new, MobCategory.CREATURE).sized(0.9F, 0.9F)

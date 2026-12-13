@@ -114,6 +114,7 @@
     "world.entity.EntityVoidDamageMixin",
     "world.entity.EntityMixin_VehicleEvents",
     "world.entity.ExperienceOrbMixin",
+    "world.entity.InsideBlockEffectTypeMixin",
     "world.entity.ItemBasedSteeringMixin",
     "world.entity.LivingEntityMixin",
     "world.entity.LivingEntityVoidDamageMixin",
