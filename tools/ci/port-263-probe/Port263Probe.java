@@ -4,6 +4,7 @@ import io.papermc.paper.world.chunk.ChunkGenerationState;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.bukkit.Bukkit;
+import org.bukkit.Chunk;
 import org.bukkit.DyeColor;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -19,9 +20,41 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 /** Runs against a disposable server; failures must fail the surrounding smoke. */
 public final class Port263Probe extends JavaPlugin {
+    private Chunk ticket;
+
     @Override
     public void onEnable() {
-        getServer().getScheduler().runTask(this, this::verify);
+        getServer().getScheduler().runTask(this, () -> {
+            try {
+                World world = Bukkit.getWorlds().getFirst();
+                var spawn = world.getSpawnLocation();
+                int x = spawn.getBlockX() >> 4;
+                int z = spawn.getBlockZ() >> 4;
+                require(world.addPluginChunkTicket(x, z, this), "Unable to keep the test chunk loaded");
+                ticket = world.getChunkAt(x, z);
+                getServer().getScheduler().runTaskLater(this, () -> awaitTicking(100), 20L);
+            } catch (Throwable failure) {
+                fail(failure);
+            }
+        });
+    }
+
+    private void awaitTicking(int remaining) {
+        // A FULL chunk can still be waiting for its neighbours. Wait for block
+        // ticks and entity queries before placing water or firing the dispenser.
+        var level = ticket.getLoadLevel();
+        if (level == Chunk.LoadLevel.TICKING || level == Chunk.LoadLevel.ENTITY_TICKING) {
+            verify();
+        } else if (remaining > 0) {
+            getServer().getScheduler().runTaskLater(this, () -> awaitTicking(remaining - 1), 1L);
+        } else {
+            fail(new AssertionError("Spawn chunk never started ticking, level=" + level));
+        }
+    }
+
+    @Override
+    public void onDisable() {
+        if (ticket != null) ticket.getWorld().removePluginChunkTicket(ticket.getX(), ticket.getZ(), this);
     }
 
     private void verify() {
@@ -29,7 +62,9 @@ public final class Port263Probe extends JavaPlugin {
             require(Bukkit.getMinecraftVersion().equals("26.3"), "Wrong Minecraft version");
             require(Bukkit.getBukkitVersion().startsWith("26.3"), "Wrong API version");
             World world = Bukkit.getWorlds().getFirst();
-            var location = world.getSpawnLocation().add(0, 3, 0);
+            var location = new org.bukkit.Location(world, (ticket.getX() << 4) + 8.5,
+                    world.getMaxHeight() - 24, (ticket.getZ() << 4) + 8.5);
+            verifyBlockEvents(world, location.getBlock());
             Cushion cushion = world.spawn(location, Cushion.class);
             try {
                 cushion.setColor(DyeColor.PURPLE);
@@ -84,7 +119,7 @@ public final class Port263Probe extends JavaPlugin {
                     if (error != null) throw new AssertionError("Async chunk query failed", error);
                     require(state == ChunkGenerationState.NOT_GENERATED, "Distant chunk unexpectedly exists");
                     require(!world.isChunkLoaded(distantX, distantZ), "Query loaded a chunk");
-                    verifyTickingBlocks(world, () -> {
+                    verifyWaterFlow(world, () -> {
                         completed.set(true);
                         getLogger().info("PORT_263_PROBE_OK");
                     });
@@ -194,13 +229,11 @@ public final class Port263Probe extends JavaPlugin {
         getLogger().info("PORT_263_BLOCKS_OK");
     }
 
-    private void verifyTickingBlocks(World world, Runnable complete) {
+    private void verifyWaterFlow(World world, Runnable complete) {
         var spawn = world.getSpawnLocation();
         var source = world.getBlockAt((spawn.getBlockX() & ~15) + 8, world.getMaxHeight() - 8,
                 (spawn.getBlockZ() & ~15) + 8);
         var target = source.getRelative(0, -1, 0);
-        var chunk = source.getChunk();
-        boolean added = world.addPluginChunkTicket(chunk.getX(), chunk.getZ(), this);
         var saved = new java.util.ArrayList<org.bukkit.block.BlockState>();
         class Gate implements org.bukkit.event.Listener {
             int calls;
@@ -216,7 +249,6 @@ public final class Port263Probe extends JavaPlugin {
         Runnable cleanup = () -> {
             org.bukkit.event.HandlerList.unregisterAll(gate);
             for (var state : saved.reversed()) state.update(true, false);
-            if (added) world.removePluginChunkTicket(chunk.getX(), chunk.getZ(), this);
         };
         try {
             // Seal a vertical channel so no other source can fill the cell under test.
@@ -238,10 +270,6 @@ public final class Port263Probe extends JavaPlugin {
                             require(gate.calls > 0 && target.isEmpty() && source.getType() == Material.WATER,
                                     "Cancelled water flow changed a block or did not fire");
                             getLogger().info("PORT_263_FLOW_OK cancelled=" + gate.calls);
-                            // The random spawn point can be on a chunk edge. Exercise the
-                            // dispenser in the center of this ticketed, ticking chunk so
-                            // its projectile and the shear target stay in the same section.
-                            verifyBlockEvents(world, source.getRelative(0, -12, 0));
                             complete.run();
                         } catch (Throwable failure) {
                             fail(failure);
