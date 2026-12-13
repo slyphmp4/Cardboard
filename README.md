@@ -8,7 +8,7 @@ Cardboard is an implementation of the popular Bukkit/Spigot/Paper Modding API fo
 Fabric version chart:
 | Support  | Minecraft        | Git Branch  | Dev Status |
 |----------|------------------|-------------|------------|
-| Testing | Fabric 26.4 | ver/26.4 | [26.4.0-alpha.1](docs/port-26.4.md) |
+| &#x2705; | Fabric 26.4 | ver/26.4 | [Release 26.4.0](docs/releases/26.4.0.md) |
 | &#x2705; | Fabric 26.3 | ver/26.3 | Release 26.3.0 |
 | &#x2705; | Fabric 26.2 | ver/26.2 | Stable 26.2.27 |
 | &#x2705; | Fabric 26.1.2    | ver/26.1    | Low        |
@@ -87,16 +87,13 @@ On build/test failure, any produced Gradle reports and Python test log are
 retained for 7 days. A reproducibility mismatch additionally retains both
 canonical JARs and its comparison report for 7 days.
 
-### 26.4 port status
+### 26.4 compatibility
 
 This branch targets Minecraft 26.4, Fabric Loader 0.20.1, Fabric API
-0.169.3+26.4 and Paper API 26.4.build.64-alpha. It is an experimental
-port of [Cardboard 26.3.0](docs/releases/26.3.0.md). Use a disposable
-server for testing. Keep the original world and plugin data offline
-until the tests for your own server configuration pass.
-
-See [the port notes](docs/port-26.4.md) for the scope of CI and the
-remaining deployment checks.
+0.169.3+26.4 and Paper API 26.4.build.64-alpha. The Paper API is experimental.
+[Release notes](docs/releases/26.4.0.md) cover the changes from 26.3.0.
+See the [integration matrix and upgrade guide](docs/port-26.4.md) before
+upgrading a server. Keep an offline backup of the world and plugin data.
 
 ## About this fork
 This repository is derived from [CardboardPowered/cardboard](https://github.com/CardboardPowered/cardboard)

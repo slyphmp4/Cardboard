@@ -8,11 +8,13 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ConnectScreen;
+import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.network.chat.Component;
 
 /** Two separate connections by a non-operator. Only the fixture profile loads the content mod. */
 public final class DirectClient implements ClientModInitializer {
@@ -20,6 +22,12 @@ public final class DirectClient implements ClientModInitializer {
     private final String profile = System.getProperty("cardboard.connectionProfile");
     private final boolean fixture = "fixture".equals(profile);
     private final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(180);
+    private final String stack = System.getProperty("cardboard.releaseStack", "");
+    private final boolean release = !stack.isEmpty();
+    private final boolean initial = "initial".equals(System.getProperty("cardboard.releasePhase"));
+    private final String expected = fixture ? "ready" : release ? "cbverify" : "help";
+    private boolean expectRejection = initial && "velocity".equals(stack);
+    private long nextTreeReport;
     private int round = 1;
     private int stage;
     private long next;
@@ -43,7 +51,16 @@ public final class DirectClient implements ClientModInitializer {
                 if (!client.isGameLoadFinished() || client.gui.overlay() != null) return;
                 ConnectScreen.startConnecting(new TitleScreen(), client, ServerAddress.parseString(ADDRESS),
                         new ServerData("Direct server smoke", ADDRESS, ServerData.Type.LAN), false, null);
-                stage = 1;
+                stage = expectRejection ? 11 : 1;
+                return;
+            }
+            if (stage == 11) {
+                if (client.player != null || client.level != null) throw new AssertionError("Rejected guest entered a world");
+                if (!(client.gui.screen() instanceof DisconnectedScreen)) return;
+                System.out.println("STACK_REJECTED");
+                expectRejection = false;
+                next = now + TimeUnit.SECONDS.toNanos(2);
+                stage = 0;
                 return;
             }
             if (stage == 4) {
@@ -53,7 +70,8 @@ public final class DirectClient implements ClientModInitializer {
                     stage = 5;
                     client.stop();
                 } else {
-                    next = now + TimeUnit.SECONDS.toNanos(1);
+                    // CloverChat enforces five seconds between guest commands.
+                    next = now + TimeUnit.SECONDS.toNanos("clover".equals(stack) ? 6 : 1);
                     stage = 0;
                 }
                 return;
@@ -68,24 +86,30 @@ public final class DirectClient implements ClientModInitializer {
             var context = connection.getSuggestionsProvider();
             if (stage == 1) {
                 var root = connection.commandSuggestions().parse("", context).parseResults().getContext().getRootNode();
-                if (root.getChild("help") == null || (fixture && root.getChild("cbjoinprobe") == null)) return;
+                if (now >= nextTreeReport) {
+                    System.out.println("DIRECT_TREE " + root.getChildren().stream().map(node -> node.getName()).sorted().toList());
+                    nextTreeReport = now + TimeUnit.SECONDS.toNanos(10);
+                }
+                if (root.getChild(fixture ? "cbjoinprobe" : expected) == null) return;
                 if (root.getChild("op") != null || root.getChild("stop") != null || root.getChild("port263audit") != null
                         || root.getChild("cbpermprobe") != null)
                     throw new AssertionError("Operator command exposed to guest");
                 if (fixture && BuiltInRegistries.ITEM.get(Identifier.parse("cardboard_port263_fixture:probe")).isEmpty())
                     throw new AssertionError("Test mod item not registered on client");
-                completion = connection.commandSuggestions().parse(fixture ? "cbjoinprobe re" : "he", context).computeSuggestions();
+                completion = connection.commandSuggestions().parse(fixture ? "cbjoinprobe re" : release ? "cbver" : "he", context).computeSuggestions();
                 stage = 2;
             } else if (stage == 2 && completion.isDone()) {
                 var suggestions = completion.join().getList();
-                String expected = fixture ? "ready" : "help";
                 if (suggestions.stream().noneMatch(entry -> entry.getText().equals(expected)))
                     throw new AssertionError("Missing completion " + expected + " in " + suggestions);
                 if (fixture) connection.sendCommand("cbpermprobe denied " + round);
-                connection.sendCommand(fixture ? "cbjoinprobe ready " + round : "help");
+                if ("clover".equals(stack)) connection.sendChat("ReleaseGuest" + round);
+                connection.sendCommand(fixture ? "cbjoinprobe ready " + round : release ? "cbverify ready " + round : "help");
                 System.out.println("DIRECT_JOIN " + profile + " round=" + round + " tab=" + expected);
                 if (fixture) {
                     stage = 6;
+                } else if ("carpet".equals(stack) || (initial && "clover".equals(stack) && round == 1)) {
+                    stage = 8;
                 } else {
                     next = now + TimeUnit.SECONDS.toNanos(2);
                     stage = 3;
@@ -109,7 +133,21 @@ public final class DirectClient implements ClientModInitializer {
                         stage = 3;
                     }
                 }
+            } else if (stage == 8 && client.player.isDeadOrDying()) {
+                next = now + TimeUnit.SECONDS.toNanos(1);
+                stage = 9;
+            } else if (stage == 9) {
+                client.player.respawn();
+                next = now + TimeUnit.SECONDS.toNanos("clover".equals(stack) ? 6 : 2);
+                stage = 10;
+            } else if (stage == 10) {
+                if (client.player.isDeadOrDying()) throw new AssertionError("Still dead after respawn");
+                connection.sendCommand("cbverify alive " + round);
+                next = now + TimeUnit.SECONDS.toNanos(1);
+                stage = 3;
             } else if (stage == 3) {
+                // Leaving the world alone can leave a live TCP channel on the proxy.
+                connection.getConnection().disconnect(Component.literal("Test client leaving"));
                 client.disconnect(new TitleScreen(), false);
                 stage = 4;
             }

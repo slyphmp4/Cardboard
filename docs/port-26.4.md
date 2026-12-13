@@ -1,7 +1,7 @@
 # Cardboard for Minecraft Java 26.4
 
 The `ver/26.4` branch starts at the [26.3.0 release](https://github.com/slyphmp4/Cardboard/commit/944000d2a13f1decccb55817484567f9d0dcc230).
-The current artifact is **26.4.0-alpha.1**. Test it on a separate server.
+The current artifact is **26.4.0**. Test it on a separate server.
 
 | Component | Pinned target |
 | --- | --- |
@@ -12,11 +12,11 @@ The current artifact is **26.4.0-alpha.1**. Test it on a separate server.
 | Embedded iCommon | 26.2 binary with the Level mixin rebuilt for 26.4 from the included CC0 source |
 
 Build with `./gradlew clean build --no-daemon`. Install the canonical
-`build/libs/Cardboard-26.4.0-alpha.1.jar` alongside Fabric API in `mods/`.
+`build/libs/Cardboard-26.4.0.jar` alongside Fabric API in `mods/`.
 Place Bukkit plugins in `plugins/`. Keep the nested iCommon inside the mod.
 Check the full commit and the SHA-256 printed in the build job before comparing
 two test reports. Different commits can produce different bytes even if the
-alpha version string stays the same.
+version string stays the same.
 
 ## What the tests exercise
 
@@ -51,6 +51,34 @@ to determine which checks passed.
   `PORT264_TIMINGS` contains MSPT and GC pause percentiles. The [26.3 baseline](../.github/workflows/port-263-baseline.yml)
   uses the same sampler and seed. Hosted runners vary. These runs measure
   status traffic and server tasks, not concurrent player capacity.
+
+## Integration tests on 26.4
+
+The three additional jobs use the same production JAR as the build job,
+a non-operator Fabric client and disposable, loopback-only worlds. Each
+job checks command completion, two connections, a full server restart and
+two more connections. The [pinned downloads](../tools/ci/release-stack.lock.json)
+include checksums. The test plugin stays outside the production JAR.
+
+| Environment | What the job checks |
+| --- | --- |
+| Velocity 4.3.2-SNAPSHOT build 59 | Legacy forwarding, a rejected pre-login, guest identity, disconnects, inventory and levels across a proxy and backend restart |
+| Carpet 26.4+v261209 | Cancelled and silent deaths, selective item retention, custom and suppressed XP drops, respawn and both keepInventory settings |
+| Clover plugins | Chat delivery, grave contents before and after restart, item and XP recovery and a second collection attempt |
+
+The Clover job includes CloverChat 1.11.0, CloverBadges 1.14.4, CloverReports
+1.4.0, CloverRep 1.8.1, CloverGraves 2.2.0, UltraPermissions 5.6.20,
+PlaceholderAPI 2.12.3 and [TAB 6.2.2-SNAPSHOT build 2215](https://github.com/NEZNAMY/TAB/actions/runs/48843221109).
+TAB 6.2.1 rejects this server version. The build 2215 archive expires on
+GitHub on 11 March 2027. Update the checksum and rerun the matrix when
+switching to a new TAB build. CloverGraves still reports its 26.3 target.
+The grave test calls the plugin's interaction method with a real player.
+It does not simulate a mouse click.
+
+The proxy test uses legacy forwarding on private loopback sockets. Do not
+expose an offline backend to the internet. This test does not cover modern
+Velocity forwarding, PROXY protocol, a public proxy route or authentication
+against Mojang. Terralith and Proxy Protocol Support are outside this matrix.
 
 ## Before deployment
 
