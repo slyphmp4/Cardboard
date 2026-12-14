@@ -109,8 +109,9 @@ public final class CraftBlockStates {
                 return new CraftBed(world, pos, state);
             }
         };
+        // isBlock() on a legacy entry initializes the full legacy converter on the server thread.
         for (Material material : Material.values()) {
-            if (material.isBlock() && !material.isLegacy() && material.name().endsWith("_BED")) {
+            if (!material.isLegacy() && material.name().endsWith("_BED") && material.isBlock()) {
                 register(material, bedFactory);
             }
         }

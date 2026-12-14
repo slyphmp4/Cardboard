@@ -66,7 +66,11 @@ fi
 printf 'stop\n' >&3
 wait "$server_pid"
 grep -q 'Goodbye!' "$log"
-for marker in PORT_264_WINTER_OK PORT_264_FLOW_OK PORT_263_PROBE_OK; do
+if sed -n '/PORT_264_BLOCK_STATES_BEGIN/,/PORT_264_BLOCK_STATES_OK/p' "$log" | grep -F 'Initializing Legacy Material Support'; then
+  echo "::error::Reading modern item or bed states triggered legacy material conversion"
+  exit 1
+fi
+for marker in PORT_264_BLOCK_STATES_BEGIN PORT_264_BLOCK_STATES_OK PORT_264_WINTER_OK PORT_264_FLOW_OK PORT_263_PROBE_OK; do
   grep -F "$marker" "$log"
 done
 trap - EXIT
