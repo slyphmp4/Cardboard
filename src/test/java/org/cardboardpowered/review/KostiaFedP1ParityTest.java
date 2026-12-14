@@ -65,7 +65,8 @@ class KostiaFedP1ParityTest {
         String states = source("src/main/java/org/bukkit/craftbukkit/block/CraftBlockStates.java");
         String bed = source("src/main/java/org/bukkit/craftbukkit/block/CraftBed.java");
 
-        assertTrue(states.contains("material.isBlock() && !material.isLegacy() && material.name().endsWith(\"_BED\")"));
+        assertTrue(states.contains("!material.isLegacy() && material.name().endsWith(\"_BED\") && material.isBlock()"),
+                "Filter legacy entries before calling Material.isBlock() during bed registration");
         assertTrue(bed.contains("UnsupportedOperationException"));
         assertFalse(bed.contains("private final org.bukkit.craftbukkit.persistence.CraftPersistentDataContainer"));
     }

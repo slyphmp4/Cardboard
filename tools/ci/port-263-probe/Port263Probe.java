@@ -34,6 +34,7 @@ public final class Port263Probe extends JavaPlugin {
         try {
             require(Bukkit.getMinecraftVersion().equals("26.4"), "Wrong Minecraft version");
             require(Bukkit.getBukkitVersion().startsWith("26.4"), "Wrong API version");
+            verifyModernBlockStates();
             World world = Bukkit.getWorlds().getFirst();
             var location = world.getSpawnLocation().add(0, 3, 0);
             location.setX((location.getBlockX() & ~15) + 8.5);
@@ -108,6 +109,22 @@ public final class Port263Probe extends JavaPlugin {
         } catch (Throwable failure) {
             fail(failure);
         }
+    }
+
+    // Bed is a compatibility API. BlockData alone would not test the CraftBed state factory.
+    @SuppressWarnings("removal")
+    private void verifyModernBlockStates() {
+        getLogger().info("PORT_264_BLOCK_STATES_BEGIN");
+        // Exercise the first metadata read used by inventory menus, before other block state tests.
+        require(new ItemStack(Material.COMMAND_BLOCK).getItemMeta() instanceof org.bukkit.inventory.meta.BlockStateMeta,
+                "Command block did not produce block state metadata");
+        for (DyeColor color : DyeColor.values()) {
+            Material material = Material.valueOf(color.name() + "_BED");
+            var state = material.createBlockData().createBlockState();
+            require(state instanceof org.bukkit.block.Bed bed && bed.getColor() == color,
+                    "Incorrect bed state for " + material);
+        }
+        getLogger().info("PORT_264_BLOCK_STATES_OK");
     }
 
     private void verifyWinter(World world, org.bukkit.Location location) {
