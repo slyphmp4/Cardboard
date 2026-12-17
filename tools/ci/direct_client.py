@@ -99,6 +99,24 @@ def connect(profile, client_log, *, stack='', phase=''):
     return client
 
 
+
+def wait_for_server_command_loop(directory):
+    """Synchronize with the server thread, not just its startup log messages.
+
+    The dedicated server prints Done and starts RCON during initialization.
+    A synchronous RCON command is processed by the server's main execution
+    loop; its reply is a barrier before the first strict status/pong check.
+    """
+    properties = dict(line.split('=', 1) for line in
+                      (directory / 'server.properties').read_text().splitlines()
+                      if '=' in line and not line.startswith(('#', '!')))
+    response = harness.Rcon(int(properties['rcon.port']),
+                            properties['rcon.password']).command('minecraft:list')
+    if not response.strip():
+        raise AssertionError('Empty server command-loop readiness response')
+    print('DIRECT_COMMAND_LOOP_READY', flush=True)
+
+
 def run(profile):
     directory = ROOT / 'build/direct-client' / profile
     console = directory / 'console-join.log'
@@ -106,6 +124,7 @@ def run(profile):
     launcher = provision(directory, profile)
     server, output = harness.start(directory, 'join', shutil.which('java'), launcher)
     try:
+        wait_for_server_command_loop(directory)
         asyncio.run(asyncio.wait_for(ping(), 12))
         client = connect(profile, client_log)
         log = console.read_text(errors='replace')
