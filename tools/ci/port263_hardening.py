@@ -6,6 +6,7 @@ The workload driver is the existing Linux STATUS/heap harness, not player bots.
 """
 import argparse
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -17,6 +18,7 @@ import struct
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -31,8 +33,27 @@ def download(url, target, algorithm=None, digest=None):
     target = Path(target)
     if not target.exists():
         request = urllib.request.Request(url, headers={'User-Agent': 'Cardboard-26.4-compatibility-CI/1.0'})
-        with urllib.request.urlopen(request, timeout=120) as response:
-            data = response.read()
+        # A transient CDN or artifact-service failure must not abort the suite
+        # on the first attempt. Never retry a checksum mismatch or a permanent HTTP error.
+        for attempt in range(5):
+            try:
+                with urllib.request.urlopen(request, timeout=120) as response:
+                    data = response.read()
+                break
+            except urllib.error.HTTPError as error:
+                if error.code not in (408, 429, 500, 502, 503, 504) or attempt == 4:
+                    raise
+                reason = f'HTTP {error.code}'
+                error.close()
+            except (urllib.error.URLError, TimeoutError, ConnectionError,
+                    http.client.IncompleteRead) as error:
+                if attempt == 4:
+                    raise
+                reason = type(error).__name__
+            delay = 2 ** (attempt + 1)
+            print(f'Download {target.name}: {reason}; retry {attempt + 2}/5 in {delay}s',
+                  file=sys.stderr, flush=True)
+            time.sleep(delay)
         if digest and hashlib.new(algorithm, data).hexdigest() != digest:
             raise AssertionError(f'Download checksum mismatch: {target.name}')
         temporary = target.with_suffix(target.suffix + '.part')
