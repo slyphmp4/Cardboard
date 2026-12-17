@@ -24,9 +24,13 @@
     "sha256": "6592f67b38e30ce2b6d02fa7bd35107476420decf839e9589772f0579b04c15a"
   },
   "TAB": {
-    "url": "https://nightly.link/NEZNAMY/TAB/actions/artifacts/16554463881.zip",
-    "sha256": "68d390520b058db215920a74599d83c18e12f1408ef67211007d5e8b49f93eb9",
-    "commit": "9e8544866dff90a0d9dcdcc9633d006da56300c2"
+    "url": "https://api.github.com/repos/NEZNAMY/TAB/actions/artifacts/17015769851/zip",
+    "fallback_url": "https://nightly.link/NEZNAMY/TAB/actions/artifacts/17015769851.zip",
+    "artifact_id": 17015769851,
+    "sha256": "c149634634d2e309bb9d43939c7e134ba43fe3065e9cb904ba6c7f6f20f890d2",
+    "commit": "511b037fa73d009084897104ade62ad61e862e73",
+    "jar": "TAB v6.2.2-SNAPSHOT+2219.jar",
+    "jar_sha256": "bdd547e80756720c428844fff02e33dbc566963c6883fa2051cb2d1cc7b0c79a"
   },
   "carpet": {
     "url": "https://github.com/gnembon/fabric-carpet/releases/download/v26.4/fabric-carpet-26.4%2Bv261209.jar",

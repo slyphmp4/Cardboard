@@ -298,6 +298,9 @@ jobs:
     needs: cardboard
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
     env:
       LIBGL_ALWAYS_SOFTWARE: "true"
       ALSOFT_DRIVERS: "null"
@@ -307,6 +310,11 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Fetch and verify pinned TAB fixture
+        if: matrix.stack == 'clover'
+        env:
+          TAB_ARTIFACT_TOKEN: ${{ secrets.TAB_ARTIFACT_TOKEN || github.token }}
+        run: python3 tools/ci/release_stack.py --fetch-tab "$RUNNER_TEMP/cardboard-tab.zip"
       - name: Set up Temurin JDK 25
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with:
@@ -331,6 +339,7 @@ jobs:
       - name: Verify guest state across reconnects and a restart
         env:
           EXPECTED_SHA: ${{ needs.cardboard.outputs.jar_sha }}
+          TAB_ARTIFACT_PATH: ${{ runner.temp }}/cardboard-tab.zip
         run: python3 tools/ci/release_stack.py "${{ matrix.stack }}"
       - name: Upload integration logs
         if: always()
@@ -568,6 +577,9 @@ jobs:
             --output run/plugins/ExcellentEnchants-5.4.3.jar
           echo '01991c6dcf3030e736db69b9d5fd49ac6ab030d3c09feabdf1bd7674d9570133  run/plugins/ExcellentEnchants-5.4.3.jar' | sha256sum --check
 
+      - name: Prepare Gradle server launch prerequisites
+        run: ./gradlew classes configureLaunch iCommon264 --no-daemon --console=plain
+
       - name: Run NightCore compatibility smoke
         shell: bash
         run: |
@@ -577,7 +589,7 @@ jobs:
           rm -f "$pipe"
           mkfifo "$pipe"
 
-          ./gradlew runServer --no-daemon < "$pipe" > "$log" 2>&1 &
+          ./gradlew runServer --no-daemon --console=plain < "$pipe" > "$log" 2>&1 &
           server_pid=$!
           exec 3>"$pipe"
 
@@ -591,8 +603,17 @@ jobs:
           }
           trap cleanup EXIT
 
-          result=timeout
-          for _ in $(seq 1 240); do
+          result=launch-timeout
+          launch_deadline=$((SECONDS + 420))
+          startup_deadline=0
+          while :; do
+            if (( startup_deadline == 0 )) && grep -Fq 'Loading Minecraft 26.4' "$log"; then
+              startup_deadline=$((SECONDS + 240))
+              result=server-startup-timeout
+              echo 'Minecraft JVM started; beginning the 240-second startup budget'
+            fi
+            if (( startup_deadline == 0 && SECONDS >= launch_deadline )); then break; fi
+            if (( startup_deadline != 0 && SECONDS >= startup_deadline )); then break; fi
             if grep -Eq 'Could not initialize NBT Utils|ConfigCodecs is not initialized|No suitable driver|Error occurred while enabling nightcore|Error occurred while enabling ExcellentEnchants|Error occurred while enabling CardboardTorture|Could not load.*CardboardTorture|Failed to run bootstrapper|Mixin apply failed' "$log"; then
               result=fail
               break

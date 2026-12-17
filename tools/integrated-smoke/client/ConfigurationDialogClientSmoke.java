@@ -66,6 +66,7 @@ final class ConfigurationDialogClientSmoke {
                 var player = state.server.getPlayerList().getPlayer(state.actor);
                 require(player != null, "Missing player for Fabric reconfiguration");
                 var paper = Bukkit.getPlayer(state.actor).getConnection();
+                state.call("beginFabricConfigurationReentry");
                 net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.reconfigure(player);
                 // A concurrent Paper request must not replace Fabric's automatic flow.
                 paper.reenterConfiguration();
@@ -76,6 +77,9 @@ final class ConfigurationDialogClientSmoke {
         state.fabricRequest.join();
         if (ConfigurationFabricSmoke.joinCount(state.server, state.actor) != state.fabricJoins + 1
                 || client.player == null || client.level == null || client.player == state.fabricPlayer) return false;
+        if (!"1".equals(values.get("fabricReturned"))) return false;
+        require("1".equals(values.get("fabricQuit")) && "1".equals(values.get("reconfigure")),
+                "Fabric reentry did not preserve the independent quit/join lifecycle: " + values);
         if (++state.fabricSettle < 8) return false;
         active = null;
         System.out.println("CONFIGURATION_DIALOG_CLIENT_PASS actor=" + state.actor

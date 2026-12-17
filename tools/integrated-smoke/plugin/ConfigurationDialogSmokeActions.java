@@ -30,6 +30,7 @@ import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -101,7 +102,7 @@ public final class ConfigurationDialogSmokeActions implements Listener {
     @EventHandler public void reconfigure(PlayerConnectionReconfigureEvent event) {
         State state = this.states.get(event.getConnection().getProfile().getId());
         try {
-            require(state != null && state.reentryRequested, "Unrequested reconfiguration");
+            require(state != null && state.phase == ReentryPhase.PAPER_QUIT, "Unrequested Paper reconfiguration: " + (state == null ? "missing state" : state.phase));
             require(Bukkit.isPrimaryThread() && !event.isAsynchronous(), "Reconfigure event thread");
             require(state.connection != event.getConnection(), "Initial wrapper reused for reconfiguration");
             state.connection.completeReconfiguration(); // stale initial connection must not release this phase
@@ -211,36 +212,77 @@ public final class ConfigurationDialogSmokeActions implements Listener {
         State state = this.states.get(id);
         Player player = Bukkit.getPlayer(id);
         require(state != null && "1".equals(state.values.get("configured")) && player != null, "Initial configuration did not finish");
-        state.location = player.getLocation();
+        require(state.phase == ReentryPhase.IDLE, "Paper reconfiguration already started");
+        state.requestLocation = player.getLocation();
         state.original = player;
         player.getInventory().setItem(31, new ItemStack(Material.DIAMOND, 7));
         player.getPersistentDataContainer().set(new NamespacedKey(this.plugin, "configuration"), PersistentDataType.STRING, "Привет 世界");
         player.setLevel(17); player.setExp(0.375f);
+        state.phase = ReentryPhase.PAPER_REQUESTED;
         state.reentryRequested = true;
         player.getConnection().reenterConfiguration();
         player.getConnection().reenterConfiguration();
     }
 
-    @EventHandler public void quit(PlayerQuitEvent event) {
+    /** Arm a distinct observation window before the client requests native Fabric reentry. */
+    public void beginFabricReconfiguration(UUID id) {
+        State state = this.states.get(id);
+        Player player = Bukkit.getPlayer(id);
+        require(state != null && state.phase == ReentryPhase.PAPER_RETURNED && player != null
+                && player == state.restoredPlayer && !state.values.containsKey("failure"),
+                "Paper reconfiguration did not finish before Fabric reentry");
+        state.requestLocation = player.getLocation();
+        state.location = null;
+        state.original = player;
+        state.phase = ReentryPhase.FABRIC_REQUESTED;
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR) public void quit(PlayerQuitEvent event) {
         State state = this.states.get(event.getPlayer().getUniqueId());
-        if (state != null && state.reentryRequested) state.values.put("quit", "1");
+        if (state == null || state.phase == ReentryPhase.IDLE
+                || state.phase == ReentryPhase.PAPER_RETURNED || state.phase == ReentryPhase.FABRIC_RETURNED) return;
+        try {
+            boolean paper = state.phase == ReentryPhase.PAPER_REQUESTED;
+            require(paper || state.phase == ReentryPhase.FABRIC_REQUESTED,
+                    "Duplicate reconfiguration quit: " + state.phase);
+            require(state.location == null && event.getPlayer() == state.original, "Unexpected reconfiguration quit: " + state.phase);
+            // The request and the client's acknowledgement are asynchronous.
+            // Compare against the actual departure for this phase, not the previous phase.
+            state.location = event.getPlayer().getLocation();
+            require(state.location.getWorld().equals(state.requestLocation.getWorld()), "World changed before reconfiguration quit");
+            System.out.println("CONFIGURATION_POSITION_HANDOFF phase=" + (paper ? "paper" : "fabric")
+                    + " request=" + state.requestLocation + " quit=" + state.location);
+            state.phase = paper ? ReentryPhase.PAPER_QUIT : ReentryPhase.FABRIC_QUIT;
+            state.values.put(paper ? "quit" : "fabricQuit", "1");
+        } catch (Throwable failure) { state.fail(failure); }
     }
 
     @EventHandler public void join(PlayerJoinEvent event) {
         State state = this.states.get(event.getPlayer().getUniqueId());
-        if (state == null || !state.reentryRequested) return;
+        if (state == null || state.phase == ReentryPhase.IDLE) return;
         try {
+            boolean paper = state.phase == ReentryPhase.PAPER_QUIT;
+            require(paper || state.phase == ReentryPhase.FABRIC_QUIT,
+                    "Reconfiguration join without its matching quit: " + state.phase);
             Player player = event.getPlayer();
             require(player != state.original && player.getUniqueId().equals(state.id), "Reconfiguration player identity");
-            require("1".equals(state.values.get("quit")), "Reconfiguration did not dispatch quit before join");
+            require("1".equals(state.values.get(paper ? "quit" : "fabricQuit")), "Reconfiguration did not dispatch quit before join");
             ItemStack stack = player.getInventory().getItem(31);
             require(stack != null && stack.getType() == Material.DIAMOND && stack.getAmount() == 7, "Inventory lost across reconfiguration");
             require("Привет 世界".equals(player.getPersistentDataContainer().get(new NamespacedKey(this.plugin, "configuration"), PersistentDataType.STRING)), "PDC lost");
             require(player.getLevel() == 17 && player.getExp() == 0.375f, "XP lost across reconfiguration");
-            require(player.getWorld().equals(state.location.getWorld()) && player.getLocation().distanceSquared(state.location) < 0.01, "Position lost");
+            Location restored = player.getLocation();
+            require(state.location != null && restored.getWorld().equals(state.location.getWorld())
+                    && restored.distanceSquared(state.location) < 0.01,
+                    "Position lost: phase=" + state.phase + " request=" + state.requestLocation + " quit=" + state.location + " restored=" + restored);
+            System.out.println("CONFIGURATION_POSITION_RESTORED phase=" + (paper ? "paper" : "fabric")
+                    + " quit=" + state.location + " restored=" + restored);
             require(state.calls == 1 && state.events == 2, "Reconfiguration replay/callback counts");
-            state.values.put("returned", "1");
-            state.connection.completeReconfiguration(); // stale reconfiguration connection is now inert
+            require(state.reconfigurations == 1, "Paper configuration was replayed");
+            state.restoredPlayer = player;
+            state.phase = paper ? ReentryPhase.PAPER_RETURNED : ReentryPhase.FABRIC_RETURNED;
+            state.connection.completeReconfiguration(); // stale Paper connection is inert in both phases
+            state.values.put(paper ? "returned" : "fabricReturned", "1");
         } catch (Throwable failure) { state.fail(failure); }
     }
 
@@ -250,6 +292,8 @@ public final class ConfigurationDialogSmokeActions implements Listener {
     }
 
     public int expectedLoginAttempts(UUID id) { return this.states.get(id).attempts; }
+
+    private enum ReentryPhase { IDLE, PAPER_REQUESTED, PAPER_QUIT, PAPER_RETURNED, FABRIC_REQUESTED, FABRIC_QUIT, FABRIC_RETURNED }
 
     private static final class State {
         final UUID id;
@@ -264,7 +308,10 @@ public final class ConfigurationDialogSmokeActions implements Listener {
         int reconfigurations;
         int attempts = 1;
         volatile boolean reentryRequested;
+        ReentryPhase phase = ReentryPhase.IDLE;
         Player original;
+        Player restoredPlayer;
+        Location requestLocation;
         Location location;
         State(UUID id) { this.id = id; }
         void fail(Throwable failure) { this.values.put("failure", failure.toString()); failure.printStackTrace(); }

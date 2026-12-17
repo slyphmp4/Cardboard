@@ -1,7 +1,9 @@
 """Loopback-only release tests. Never read or modify an installed server."""
 import asyncio
 from contextlib import contextmanager, nullcontext
+import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -17,17 +19,71 @@ PLUGINS = ('CloverChat', 'CloverBadges', 'CloverReports', 'CloverRep', 'CloverGr
            'PlaceholderAPI', 'TAB', 'UltraPermissions')
 
 
+def verify_tab_archive(archive):
+    artifact = LOCK['TAB']
+    if hashlib.sha256(Path(archive).read_bytes()).hexdigest() != artifact['sha256']:
+        raise AssertionError('TAB archive SHA-256 mismatch')
+    with zipfile.ZipFile(archive) as build:
+        if build.namelist().count(artifact['jar']) != 1:
+            raise AssertionError('Expected exactly one pinned TAB Bukkit JAR')
+        payload = build.read(artifact['jar'])
+    if hashlib.sha256(payload).hexdigest() != artifact['jar_sha256']:
+        raise AssertionError('TAB Bukkit JAR SHA-256 mismatch')
+    return payload
+
+
+def fetch_tab_archive(archive):
+    """Fetch the exact official artifact, with a checksum-pinned public mirror as fallback."""
+    archive = Path(archive)
+    archive.parent.mkdir(parents=True, exist_ok=True)
+    artifact = LOCK['TAB']
+    expected = f"https://api.github.com/repos/NEZNAMY/TAB/actions/artifacts/{int(artifact['artifact_id'])}/zip"
+    if artifact['url'] != expected:
+        raise AssertionError('Refusing to send credentials to an unexpected artifact URL')
+    if archive.exists():
+        verify_tab_archive(archive)
+        return
+    temporary = archive.with_suffix(archive.suffix + '.part')
+    token = os.environ.get('TAB_ARTIFACT_TOKEN', '')
+    # curl strips Authorization on cross-host redirects; never use --location-trusted.
+    # Supply the header through stdin so neither the command nor its exception contains a token.
+    config = f'header = "Authorization: Bearer {token}"\n' if token else ''
+    try:
+        try:
+            subprocess.run(['curl', '--config', '-', '--fail', '--silent', '--show-error',
+                            '--location', '--proto', '=https', '--proto-redir', '=https',
+                            '--connect-timeout', '15', '--max-time', '120',
+                            '--retry', '2', '--retry-max-time', '120',
+                            '--header', 'Accept: application/vnd.github+json',
+                            '--output', str(temporary), expected],
+                           input=config, text=True, check=True)
+        except subprocess.CalledProcessError:
+            temporary.unlink(missing_ok=True)
+            print('Official TAB artifact download unavailable with runner credentials; trying pinned mirror',
+                  file=sys.stderr, flush=True)
+            harness.download(artifact['fallback_url'], temporary, 'sha256', artifact['sha256'])
+        # Integrity failures do not fall back or get retried.
+        verify_tab_archive(temporary)
+        temporary.replace(archive)
+    finally:
+        temporary.unlink(missing_ok=True)
+    print('Verified TAB artifact', artifact['artifact_id'], artifact['sha256'], flush=True)
+
+
 def install(folder, name):
     folder.mkdir(exist_ok=True)
     artifact = LOCK[name]
     jar = folder / (name + '.jar')
     if name == 'TAB':
         archive = folder.parent / 'tab-build.zip'
-        harness.download(artifact['url'], archive, 'sha256', artifact['sha256'])
-        with zipfile.ZipFile(archive) as build:
-            print('TAB build', artifact['commit'], build.namelist(), flush=True)
-            selected, = [f for f in build.namelist() if f.endswith('.jar') and '1.20.5' not in f]
-            jar.write_bytes(build.read(selected))
+        supplied = os.environ.get('TAB_ARTIFACT_PATH')
+        if supplied:
+            archive = Path(supplied)
+        else:
+            fetch_tab_archive(archive)
+        payload = verify_tab_archive(archive)
+        print('TAB build', artifact['commit'], artifact['jar'], flush=True)
+        jar.write_bytes(payload)
     else:
         harness.download(artifact['url'], jar, 'sha256', artifact['sha256'])
     print('INSTALLED', name, artifact['sha256'], flush=True)
@@ -155,6 +211,9 @@ def run(root, profile):
 
 
 if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[1] == '--fetch-tab':
+        fetch_tab_archive(Path(sys.argv[2]))
+        sys.exit(0)
     name = sys.argv[1]
     work = harness.ROOT / 'build/release-stack' / name
     try:

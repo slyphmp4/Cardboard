@@ -49,6 +49,7 @@ public final class IntegratedSmokePlugin extends JavaPlugin implements Listener 
     public void closeDialogs() { this.dialogs.close(); }
     public void leaveDialogCallbacks() { this.dialogs.leaveCallbacks(); }
     public void beginConfigurationReentry(UUID actor) { this.configurations.beginReconfiguration(actor); }
+    public void beginFabricConfigurationReentry(UUID actor) { this.configurations.beginFabricReconfiguration(actor); }
     public java.util.Map<String, String> readConfiguration(UUID actor) { return this.configurations.snapshot(actor); }
 
     @EventHandler
