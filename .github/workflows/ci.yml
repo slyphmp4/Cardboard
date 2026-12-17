@@ -577,6 +577,9 @@ jobs:
             --output run/plugins/ExcellentEnchants-5.4.3.jar
           echo '01991c6dcf3030e736db69b9d5fd49ac6ab030d3c09feabdf1bd7674d9570133  run/plugins/ExcellentEnchants-5.4.3.jar' | sha256sum --check
 
+      - name: Prepare Gradle server launch prerequisites
+        run: ./gradlew classes configureLaunch iCommon264 --no-daemon --console=plain
+
       - name: Run NightCore compatibility smoke
         shell: bash
         run: |
@@ -586,7 +589,7 @@ jobs:
           rm -f "$pipe"
           mkfifo "$pipe"
 
-          ./gradlew runServer --no-daemon < "$pipe" > "$log" 2>&1 &
+          ./gradlew runServer --no-daemon --console=plain < "$pipe" > "$log" 2>&1 &
           server_pid=$!
           exec 3>"$pipe"
 
@@ -600,8 +603,17 @@ jobs:
           }
           trap cleanup EXIT
 
-          result=timeout
-          for _ in $(seq 1 240); do
+          result=launch-timeout
+          launch_deadline=$((SECONDS + 420))
+          startup_deadline=0
+          while :; do
+            if (( startup_deadline == 0 )) && grep -Fq 'Loading Minecraft 26.4' "$log"; then
+              startup_deadline=$((SECONDS + 240))
+              result=server-startup-timeout
+              echo 'Minecraft JVM started; beginning the 240-second startup budget'
+            fi
+            if (( startup_deadline == 0 && SECONDS >= launch_deadline )); then break; fi
+            if (( startup_deadline != 0 && SECONDS >= startup_deadline )); then break; fi
             if grep -Eq 'Could not initialize NBT Utils|ConfigCodecs is not initialized|No suitable driver|Error occurred while enabling nightcore|Error occurred while enabling ExcellentEnchants|Error occurred while enabling CardboardTorture|Could not load.*CardboardTorture|Failed to run bootstrapper|Mixin apply failed' "$log"; then
               result=fail
               break

@@ -30,6 +30,7 @@ import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -211,7 +212,7 @@ public final class ConfigurationDialogSmokeActions implements Listener {
         State state = this.states.get(id);
         Player player = Bukkit.getPlayer(id);
         require(state != null && "1".equals(state.values.get("configured")) && player != null, "Initial configuration did not finish");
-        state.location = player.getLocation();
+        state.requestLocation = player.getLocation();
         state.original = player;
         player.getInventory().setItem(31, new ItemStack(Material.DIAMOND, 7));
         player.getPersistentDataContainer().set(new NamespacedKey(this.plugin, "configuration"), PersistentDataType.STRING, "Привет 世界");
@@ -221,9 +222,18 @@ public final class ConfigurationDialogSmokeActions implements Listener {
         player.getConnection().reenterConfiguration();
     }
 
-    @EventHandler public void quit(PlayerQuitEvent event) {
+    @EventHandler(priority = EventPriority.MONITOR) public void quit(PlayerQuitEvent event) {
         State state = this.states.get(event.getPlayer().getUniqueId());
-        if (state != null && state.reentryRequested) state.values.put("quit", "1");
+        if (state == null || !state.reentryRequested) return;
+        try {
+            require(state.location == null && event.getPlayer() == state.original, "Unexpected reconfiguration quit");
+            // The request and the client's acknowledgement are asynchronous.
+            // Compare against the actual departure, not a potentially stale request location.
+            state.location = event.getPlayer().getLocation();
+            require(state.location.getWorld().equals(state.requestLocation.getWorld()), "World changed before reconfiguration quit");
+            System.out.println("CONFIGURATION_POSITION_HANDOFF request=" + state.requestLocation + " quit=" + state.location);
+            state.values.put("quit", "1");
+        } catch (Throwable failure) { state.fail(failure); }
     }
 
     @EventHandler public void join(PlayerJoinEvent event) {
@@ -237,7 +247,11 @@ public final class ConfigurationDialogSmokeActions implements Listener {
             require(stack != null && stack.getType() == Material.DIAMOND && stack.getAmount() == 7, "Inventory lost across reconfiguration");
             require("Привет 世界".equals(player.getPersistentDataContainer().get(new NamespacedKey(this.plugin, "configuration"), PersistentDataType.STRING)), "PDC lost");
             require(player.getLevel() == 17 && player.getExp() == 0.375f, "XP lost across reconfiguration");
-            require(player.getWorld().equals(state.location.getWorld()) && player.getLocation().distanceSquared(state.location) < 0.01, "Position lost");
+            Location restored = player.getLocation();
+            require(state.location != null && restored.getWorld().equals(state.location.getWorld())
+                    && restored.distanceSquared(state.location) < 0.01,
+                    "Position lost: request=" + state.requestLocation + " quit=" + state.location + " restored=" + restored);
+            System.out.println("CONFIGURATION_POSITION_RESTORED quit=" + state.location + " restored=" + restored);
             require(state.calls == 1 && state.events == 2, "Reconfiguration replay/callback counts");
             state.values.put("returned", "1");
             state.connection.completeReconfiguration(); // stale reconfiguration connection is now inert
@@ -265,6 +279,7 @@ public final class ConfigurationDialogSmokeActions implements Listener {
         int attempts = 1;
         volatile boolean reentryRequested;
         Player original;
+        Location requestLocation;
         Location location;
         State(UUID id) { this.id = id; }
         void fail(Throwable failure) { this.values.put("failure", failure.toString()); failure.printStackTrace(); }
