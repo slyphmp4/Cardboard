@@ -42,17 +42,21 @@ async def ping():
         await writer.wait_closed()
 
 
-async def initial_ping(profile):
-    # Vanilla can log Done before the first status response is available.
-    # Retry only an empty read during that baseline's initial handshake.
-    for attempt in range(5):
-        try:
-            return await ping()
-        except asyncio.IncompleteReadError as error:
-            if profile != 'vanilla' or error.partial or error.expected != 1 or attempt == 4:
-                raise
-            print('Waiting for vanilla to serve its first status packet', flush=True)
-            await asyncio.sleep(0.25)
+def wait_for_server_command_loop(directory):
+    """Synchronize with the server thread, not just its startup log messages.
+
+    The dedicated server prints Done and starts RCON during initialization.
+    A synchronous RCON command is processed by the server's main execution
+    loop; its reply is a barrier before the first strict status/pong check.
+    """
+    properties = dict(line.split('=', 1) for line in
+                      (directory / 'server.properties').read_text().splitlines()
+                      if '=' in line and not line.startswith(('#', '!')))
+    response = harness.Rcon(int(properties['rcon.port']),
+                            properties['rcon.password']).command('minecraft:list')
+    if not response.strip():
+        raise AssertionError('Empty server command-loop readiness response')
+    print('DIRECT_COMMAND_LOOP_READY', flush=True)
 
 
 def provision(directory, profile):
@@ -118,7 +122,8 @@ def run(profile):
     launcher = provision(directory, profile)
     server, output = harness.start(directory, 'join', shutil.which('java'), launcher)
     try:
-        asyncio.run(asyncio.wait_for(initial_ping(profile), 12))
+        wait_for_server_command_loop(directory)
+        asyncio.run(asyncio.wait_for(ping(), 12))
         client = connect(profile, client_log)
         log = console.read_text(errors='replace')
         if sum('DirectGuest' in line and 'logged in with entity id' in line for line in log.splitlines()) != 2:
