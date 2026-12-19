@@ -60,9 +60,13 @@ public final class ReleaseProbe extends JavaPlugin implements Listener {
         require(GUEST.equals(player.getUniqueId()) && !player.isOp(), "Guest identity or permission mismatch");
         if (clover) {
             for (String name : List.of("CloverGraves", "CloverChat", "CloverRep", "CloverReports", "CloverBadges",
-                                        "UltraPermissions", "TAB", "PlaceholderAPI")) {
+                                        "CloverCheck", "UltraPermissions", "TAB", "PlaceholderAPI")) {
                 require(Bukkit.getPluginManager().isPluginEnabled(name), "Disabled plugin: " + name);
             }
+            var check = Bukkit.getPluginCommand("clovercheck:check");
+            require(check != null && check.getPlugin() == Bukkit.getPluginManager().getPlugin("CloverCheck"),
+                    "Missing CloverCheck command");
+            require(!player.hasPermission("clovercheck.use"), "Guest inherited staff permissions");
             player.addAttachment(this, "axgraves.allowgraves", true);
             player.addAttachment(this, "cloverchat.chat.use", true);
             player.updateCommands();

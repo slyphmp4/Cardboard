@@ -1,6 +1,7 @@
 {
   "minecraft": "26.4",
   "loader": "0.20.1",
+  "fabric_api_sha256": "789eaeb483dc47eb26946550e3df675c44051d92f7c5d1658a585e9c5fcc29a7",
   "installer": "1.1.2",
   "performance": [
     {

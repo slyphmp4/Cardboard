@@ -67,8 +67,7 @@ def provision(directory, profile):
     harness.download(url, directory / 'fabric-server-launch.jar')
     mods = directory / 'mods'
     mods.mkdir()
-    api = cache / 'modules-2/files-2.1/net.fabricmc.fabric-api/fabric-api/0.169.3+26.4'
-    shutil.copyfile(next(api.rglob('fabric-api-0.169.3+26.4.jar')), mods / 'fabric-api.jar')
+    shutil.copyfile(harness.fabric_api_jar(cache), mods / 'fabric-api.jar')
     if profile in ('cardboard', 'fixture'):
         jar = harness.production_jar()
         if hashlib.sha256(jar.read_bytes()).hexdigest() != os.environ['EXPECTED_SHA']:
