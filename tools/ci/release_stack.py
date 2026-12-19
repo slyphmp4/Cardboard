@@ -70,20 +70,37 @@ def fetch_tab_archive(archive):
     print('Verified TAB artifact', artifact['artifact_id'], artifact['sha256'], flush=True)
 
 
+def fetch_tab_fixture(target):
+    """Prefetch the locked distribution without sending credentials to a release URL."""
+    target = Path(target)
+    artifact = LOCK['TAB']
+    if 'artifact_id' in artifact:
+        fetch_tab_archive(target)
+    else:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        harness.download(artifact['url'], target, 'sha256', artifact['sha256'])
+
+
 def install(folder, name, *, fixture=None):
     folder.mkdir(exist_ok=True)
     artifact = LOCK[fixture or name]
     jar = folder / (name + '.jar')
-    if name == 'TAB' and 'artifact_id' in artifact:
-        archive = folder.parent / 'tab-build.zip'
+    if name == 'TAB':
         supplied = os.environ.get('TAB_ARTIFACT_PATH')
-        if supplied:
-            archive = Path(supplied)
+        if 'artifact_id' in artifact:
+            archive = Path(supplied) if supplied else folder.parent / 'tab-build.zip'
+            if not supplied:
+                fetch_tab_fixture(archive)
+            payload = verify_tab_archive(archive)
+            print('TAB build', artifact['commit'], artifact['jar'], flush=True)
+            jar.write_bytes(payload)
+        elif supplied:
+            payload = Path(supplied).read_bytes()
+            if hashlib.sha256(payload).hexdigest() != artifact['sha256']:
+                raise AssertionError('TAB release SHA-256 mismatch')
+            jar.write_bytes(payload)
         else:
-            fetch_tab_archive(archive)
-        payload = verify_tab_archive(archive)
-        print('TAB build', artifact['commit'], artifact['jar'], flush=True)
-        jar.write_bytes(payload)
+            fetch_tab_fixture(jar)
     else:
         harness.download(artifact['url'], jar, 'sha256', artifact['sha256'])
     print('INSTALLED', name, artifact['sha256'], flush=True)
@@ -225,7 +242,7 @@ def run(root, profile):
 
 if __name__ == '__main__':
     if len(sys.argv) == 3 and sys.argv[1] == '--fetch-tab':
-        fetch_tab_archive(Path(sys.argv[2]))
+        fetch_tab_fixture(Path(sys.argv[2]))
         sys.exit(0)
     name = sys.argv[1]
     work = harness.ROOT / 'build/release-stack' / name

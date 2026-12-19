@@ -45,6 +45,23 @@ class TabFixtureTests(unittest.TestCase):
         self.assertNotIn('test-token', ' '.join(args))
         self.assertNotIn('--location-trusted', args)
 
+    def test_stable_release_uses_no_token_and_checks_supplied_bytes(self):
+        item = {'url': 'https://github.com/NEZNAMY/TAB/releases/download/test/TAB.jar',
+                'sha256': hashlib.sha256(self.payload).hexdigest()}
+        target = self.target.parent / 'pinned' / 'tab.jar'
+        plugins = self.target.parent / 'plugins'
+        with patch.dict(stack.LOCK, {'TAB': item}), patch.dict(os.environ, {'TAB_ARTIFACT_PATH': str(target)}):
+            stack.fetch_tab_fixture(target)
+            self.mirror.assert_called_once_with(item['url'], target, 'sha256', item['sha256'])
+            self.curl.assert_not_called()
+            target.write_bytes(b'wrong')
+            with self.assertRaisesRegex(AssertionError, 'release SHA-256'):
+                stack.install(plugins, 'TAB')
+            self.assertFalse((plugins / 'TAB.jar').exists())
+            target.write_bytes(self.payload)
+            stack.install(plugins, 'TAB')
+            self.assertEqual(self.payload, (plugins / 'TAB.jar').read_bytes())
+
     def test_official_download_and_pinned_jar(self):
         self.curl.side_effect = self.write_curl
         stack.fetch_tab_archive(self.target)
