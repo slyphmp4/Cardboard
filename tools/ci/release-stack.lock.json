@@ -15,6 +15,10 @@
     "url": "https://github.com/slyphmp4/CloverReports/releases/download/v1.5.0/CloverReports-1.5.0.jar",
     "sha256": "3bf535beb704f365f795debd87f057f2e20231460e14a30a487dd324273cac64"
   },
+  "CloverGraves-2.2": {
+    "url": "https://github.com/slyphmp4/CloverGraves/releases/download/v2.2.0/CloverGraves-2.2.0.jar",
+    "sha256": "130ee58f1d5d4257b50727db5798fd807bf4e027271b949fe8e1bb5d9b268155"
+  },
   "CloverGraves": {
     "url": "https://github.com/slyphmp4/CloverGraves/releases/download/v2.3.1/CloverGraves-2.3.1.jar",
     "sha256": "2bd03f6b155c3fba20e358b896637cff4858ec067d495c78e0734a2111570ac3"

@@ -70,9 +70,9 @@ def fetch_tab_archive(archive):
     print('Verified TAB artifact', artifact['artifact_id'], artifact['sha256'], flush=True)
 
 
-def install(folder, name):
+def install(folder, name, *, fixture=None):
     folder.mkdir(exist_ok=True)
-    artifact = LOCK[name]
+    artifact = LOCK[fixture or name]
     jar = folder / (name + '.jar')
     if name == 'TAB' and 'artifact_id' in artifact:
         archive = folder.parent / 'tab-build.zip'
@@ -134,13 +134,19 @@ announce-proxy-commands = false
 
 
 def run(root, profile):
+    legacy_graves = profile == 'clover-graves-2.2'
+    if legacy_graves:
+        profile = 'clover'
     launcher = client.provision(root, 'cardboard')
     (root / 'plugins').mkdir(exist_ok=True)
     shutil.copyfile(client.FIXTURES / 'CardboardReleaseProbe.jar', root / 'plugins/CardboardReleaseProbe.jar')
     args = ['-Dcardboard.testStack=' + profile]
     if profile == 'clover':
         for name in PLUGINS:
-            install(root / 'plugins', name)
+            fixture = 'CloverGraves-2.2' if legacy_graves and name == 'CloverGraves' else name
+            install(root / 'plugins', name, fixture=fixture)
+        if legacy_graves:
+            args.append('-Dcardboard.legacyGraves=true')
         args.append('-Dclovergraves.compatTest=true')
     elif profile == 'carpet':
         install(root / 'mods', 'carpet')
@@ -163,7 +169,9 @@ def run(root, profile):
                         raise AssertionError(f'Expected one enable for {name}')
                 if 'is not supported.' in log or 'Unknown server version' in log:
                     raise AssertionError('Plugin rejected this server version')
-                if log.count('CLOVERGRAVES_COMPAT_SELFTEST_PASS') != 1:
+                marker = ('CLOVERGRAVES_CARDBOARD_26_3_SELFTEST_PASS' if legacy_graves
+                          else 'CLOVERGRAVES_COMPAT_SELFTEST_PASS')
+                if log.count(marker) != 1:
                     raise AssertionError('CloverGraves lifecycle probe failed')
             if profile == 'carpet' and 'carpet 26.4' not in log:
                 raise AssertionError('Carpet was not loaded')
