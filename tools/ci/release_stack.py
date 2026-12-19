@@ -13,7 +13,7 @@ import port263_hardening as harness
 
 LOCK = json.loads(Path(__file__).with_name('release-stack.lock.json').read_text())
 PLUGINS = ('CloverChat', 'CloverBadges', 'CloverReports', 'CloverRep', 'CloverGraves',
-           'PlaceholderAPI', 'TAB', 'UltraPermissions')
+           'CloverCheck', 'PlaceholderAPI', 'TAB', 'UltraPermissions')
 
 
 def install(folder, name):
@@ -92,11 +92,11 @@ def run(root, profile):
             log = console.read_text(errors='replace')
             if profile == 'clover':
                 for name in PLUGINS:
-                    if f'Enabling {name} v' not in log:
-                        raise AssertionError(f'Plugin not enabled: {name}')
+                    if log.count(f'Enabling {name} v') != 1:
+                        raise AssertionError(f'Expected one enable for {name}')
                 if 'is not supported.' in log or 'Unknown server version' in log:
                     raise AssertionError('Plugin rejected this server version')
-                if 'CLOVERGRAVES_CARDBOARD_26_3_SELFTEST_PASS' not in log:
+                if log.count('CLOVERGRAVES_COMPAT_SELFTEST_PASS') != 1:
                     raise AssertionError('CloverGraves lifecycle probe failed')
             harness.verify_console_log(console)
             with velocity(root, phase) if profile == 'velocity' else nullcontext():
@@ -138,6 +138,11 @@ def run(root, profile):
         finally:
             harness.stop(server, output)
         harness.verify_console_log(console)
+        if profile == 'clover':
+            stopped = console.read_text(errors='replace')
+            for name in PLUGINS:
+                if stopped.count(f'Disabling {name} v') != 1:
+                    raise AssertionError(f'Expected one disable for {name}')
         print('RELEASE_STACK_PASS', profile, phase, flush=True)
 
 

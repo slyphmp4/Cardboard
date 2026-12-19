@@ -103,6 +103,24 @@ def wait_until(check, timeout, description):
     raise TimeoutError(description)
 
 
+def fabric_api_jar(cache, root=ROOT, lock=LOCK):
+    """Select the actual distribution, never a sources, test or dev JAR."""
+    properties = (root / 'gradle.properties').read_text()
+    versions = re.findall(r'^\s*fabric_version\s*=\s*(\S+)\s*$', properties, re.MULTILINE)
+    if len(versions) != 1 or not versions[0].endswith('+' + lock['minecraft']):
+        raise ValueError(f'Invalid Fabric API version for {lock["minecraft"]}: {versions}')
+    version = versions[0]
+    folder = cache / 'modules-2/files-2.1/net.fabricmc.fabric-api/fabric-api' / version
+    jars = list(folder.glob(f'*/fabric-api-{version}.jar'))
+    if len(jars) != 1:
+        raise FileNotFoundError(f'Expected one Fabric API binary for {version}, found {len(jars)}')
+    digest = hashlib.sha256(jars[0].read_bytes()).hexdigest()
+    if digest != lock['fabric_api_sha256']:
+        raise AssertionError(f'Fabric API checksum mismatch for {version}: {digest}')
+    print(f'FABRIC_API {version} sha256={digest}', flush=True)
+    return jars[0]
+
+
 def production_jar(root=ROOT):
     properties = dict(re.findall(r'^\s*(archives_base_name|mod_version)\s*=\s*(\S+)\s*$',
                                 (root / 'gradle.properties').read_text(), re.MULTILINE))
@@ -160,8 +178,7 @@ def prepare(directory, stack):
     download(launcher_url, directory / 'fabric-server-launch.jar')
     copy = lambda source, target: shutil.copy2(source, directory / target)
     copy(jar, 'mods/Cardboard.jar')
-    fabric = next((cache / 'modules-2/files-2.1/net.fabricmc.fabric-api/fabric-api/0.166.2+26.3').rglob('*.jar'))
-    copy(fabric, 'mods/FabricAPI.jar')
+    copy(fabric_api_jar(cache), 'mods/FabricAPI.jar')
     copy(ROOT / 'tools/port263-fixture/build/libs/cardboard-port263-fixture-1.0.0.jar', 'mods/Fixture.jar')
     for source in ['tools/port263-fixture/build/libs/CardboardPort263Audit.jar',
                    'tools/torture/plugin/build/libs/cardboard-torture-plugin-1.0.0.jar',
