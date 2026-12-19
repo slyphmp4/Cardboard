@@ -16,7 +16,7 @@ import port263_hardening as harness
 
 LOCK = json.loads(Path(__file__).with_name('release-stack.lock.json').read_text())
 PLUGINS = ('CloverChat', 'CloverBadges', 'CloverReports', 'CloverRep', 'CloverGraves',
-           'PlaceholderAPI', 'TAB', 'UltraPermissions')
+           'CloverCheck', 'PlaceholderAPI', 'TAB', 'UltraPermissions')
 
 
 def verify_tab_archive(archive):
@@ -70,20 +70,37 @@ def fetch_tab_archive(archive):
     print('Verified TAB artifact', artifact['artifact_id'], artifact['sha256'], flush=True)
 
 
-def install(folder, name):
+def fetch_tab_fixture(target):
+    """Prefetch the locked distribution without sending credentials to a release URL."""
+    target = Path(target)
+    artifact = LOCK['TAB']
+    if 'artifact_id' in artifact:
+        fetch_tab_archive(target)
+    else:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        harness.download(artifact['url'], target, 'sha256', artifact['sha256'])
+
+
+def install(folder, name, *, fixture=None):
     folder.mkdir(exist_ok=True)
-    artifact = LOCK[name]
+    artifact = LOCK[fixture or name]
     jar = folder / (name + '.jar')
     if name == 'TAB':
-        archive = folder.parent / 'tab-build.zip'
         supplied = os.environ.get('TAB_ARTIFACT_PATH')
-        if supplied:
-            archive = Path(supplied)
+        if 'artifact_id' in artifact:
+            archive = Path(supplied) if supplied else folder.parent / 'tab-build.zip'
+            if not supplied:
+                fetch_tab_fixture(archive)
+            payload = verify_tab_archive(archive)
+            print('TAB build', artifact['commit'], artifact['jar'], flush=True)
+            jar.write_bytes(payload)
+        elif supplied:
+            payload = Path(supplied).read_bytes()
+            if hashlib.sha256(payload).hexdigest() != artifact['sha256']:
+                raise AssertionError('TAB release SHA-256 mismatch')
+            jar.write_bytes(payload)
         else:
-            fetch_tab_archive(archive)
-        payload = verify_tab_archive(archive)
-        print('TAB build', artifact['commit'], artifact['jar'], flush=True)
-        jar.write_bytes(payload)
+            fetch_tab_fixture(jar)
     else:
         harness.download(artifact['url'], jar, 'sha256', artifact['sha256'])
     print('INSTALLED', name, artifact['sha256'], flush=True)
@@ -134,13 +151,19 @@ announce-proxy-commands = false
 
 
 def run(root, profile):
+    legacy_graves = profile == 'clover-graves-2.2'
+    if legacy_graves:
+        profile = 'clover'
     launcher = client.provision(root, 'cardboard')
     (root / 'plugins').mkdir(exist_ok=True)
     shutil.copyfile(client.FIXTURES / 'CardboardReleaseProbe.jar', root / 'plugins/CardboardReleaseProbe.jar')
     args = ['-Dcardboard.testStack=' + profile]
     if profile == 'clover':
         for name in PLUGINS:
-            install(root / 'plugins', name)
+            fixture = 'CloverGraves-2.2' if legacy_graves and name == 'CloverGraves' else name
+            install(root / 'plugins', name, fixture=fixture)
+        if legacy_graves:
+            args.append('-Dcardboard.legacyGraves=true')
         args.append('-Dclovergraves.compatTest=true')
     elif profile == 'carpet':
         install(root / 'mods', 'carpet')
@@ -159,11 +182,13 @@ def run(root, profile):
             log = console.read_text(errors='replace')
             if profile == 'clover':
                 for name in PLUGINS:
-                    if f'Enabling {name} v' not in log:
-                        raise AssertionError(f'Plugin not enabled: {name}')
+                    if log.count(f'Enabling {name} v') != 1:
+                        raise AssertionError(f'Expected one enable for {name}')
                 if 'is not supported.' in log or 'Unknown server version' in log:
                     raise AssertionError('Plugin rejected this server version')
-                if 'CLOVERGRAVES_CARDBOARD_26_3_SELFTEST_PASS' not in log:
+                marker = ('CLOVERGRAVES_CARDBOARD_26_3_SELFTEST_PASS' if legacy_graves
+                          else 'CLOVERGRAVES_COMPAT_SELFTEST_PASS')
+                if log.count(marker) != 1:
                     raise AssertionError('CloverGraves lifecycle probe failed')
             if profile == 'carpet' and 'carpet 26.4' not in log:
                 raise AssertionError('Carpet was not loaded')
@@ -207,12 +232,17 @@ def run(root, profile):
         finally:
             harness.stop(server, output)
         harness.verify_console_log(console)
+        if profile == 'clover':
+            stopped = console.read_text(errors='replace')
+            for name in PLUGINS:
+                if stopped.count(f'Disabling {name} v') != 1:
+                    raise AssertionError(f'Expected one disable for {name}')
         print('RELEASE_STACK_PASS', profile, phase, flush=True)
 
 
 if __name__ == '__main__':
     if len(sys.argv) == 3 and sys.argv[1] == '--fetch-tab':
-        fetch_tab_archive(Path(sys.argv[2]))
+        fetch_tab_fixture(Path(sys.argv[2]))
         sys.exit(0)
     name = sys.argv[1]
     work = harness.ROOT / 'build/release-stack' / name

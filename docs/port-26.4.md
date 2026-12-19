@@ -1,18 +1,18 @@
 # Cardboard for Minecraft Java 26.4
 
 The `ver/26.4` branch starts at the [26.3.0 release](https://github.com/slyphmp4/Cardboard/commit/944000d2a13f1decccb55817484567f9d0dcc230).
-The current artifact is **26.4.0**. Test it on a separate server.
+The current artifact is **26.4.2**. Test it on a separate server.
 
 | Component | Pinned target |
 | --- | --- |
 | Java / Gradle / Loom | 25 / 9.8.1 / 1.19.7 |
 | Minecraft / Fabric Loader | 26.4 / 0.20.1 |
-| Fabric API | 0.169.3+26.4 |
+| Fabric API | 0.169.4+26.4 |
 | Paper API / separate Paper reference | 26.4.build.64-alpha / 26.4 build 64 |
 | Embedded iCommon | 26.2 binary with the Level mixin rebuilt for 26.4 from the included CC0 source |
 
 Build with `./gradlew clean build --no-daemon`. Install the canonical
-`build/libs/Cardboard-26.4.0.jar` alongside Fabric API in `mods/`.
+`build/libs/Cardboard-26.4.2.jar` alongside Fabric API in `mods/`.
 Place Bukkit plugins in `plugins/`. Keep the nested iCommon inside the mod.
 Check the full commit and the SHA-256 printed in the build job before comparing
 two test reports. Different commits can produce different bytes even if the
@@ -66,12 +66,10 @@ include checksums. The test plugin stays outside the production JAR.
 | Carpet 26.4+v261209 | Cancelled and silent deaths, selective item retention, custom and suppressed XP drops, respawn and both keepInventory settings |
 | Clover plugins | Chat delivery, grave contents before and after restart, item and XP recovery and a second collection attempt |
 
-The Clover job includes CloverChat 1.11.0, CloverBadges 1.14.4, CloverReports
-1.4.0, CloverRep 1.8.1, CloverGraves 2.2.0, UltraPermissions 5.6.20,
-PlaceholderAPI 2.12.3 and [TAB 6.2.2-SNAPSHOT build 2215](https://github.com/NEZNAMY/TAB/actions/runs/48843221109).
-TAB 6.2.1 rejects this server version. The build 2215 archive expires on
-GitHub on 11 March 2027. Update the checksum and rerun the matrix when
-switching to a new TAB build. CloverGraves still reports its 26.3 target.
+The Clover job includes CloverChat 1.13.0, CloverBadges 1.15.0, CloverReports
+1.5.0, CloverRep 1.9.0, CloverGraves 2.3.1, CloverCheck 1.3.0, UltraPermissions
+5.6.21, PlaceholderAPI 2.12.3 and [TAB 6.3.0](https://github.com/NEZNAMY/TAB/releases/tag/6.3.0).
+The release JAR replaces the expiring TAB snapshot. No artifact token is required.
 The grave test calls the plugin's interaction method with a real player.
 It does not simulate a mouse click.
 

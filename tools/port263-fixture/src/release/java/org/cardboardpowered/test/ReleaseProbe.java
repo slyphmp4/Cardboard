@@ -35,7 +35,8 @@ public final class ReleaseProbe extends JavaPlugin implements Listener {
     private final boolean restart = Boolean.getBoolean("cardboard.testRestart");
     private final java.util.concurrent.atomic.AtomicBoolean denyOnce =
             new java.util.concurrent.atomic.AtomicBoolean(stack.equals("velocity") && !restart);
-    private int joins, quits, deaths, respawns;
+    private final boolean legacyGraves = Boolean.getBoolean("cardboard.legacyGraves");
+    private int joins, quits, deaths, respawns, graveXpPlans;
     private boolean cancel;
     private Location graveSite;
 
@@ -60,9 +61,13 @@ public final class ReleaseProbe extends JavaPlugin implements Listener {
         require(GUEST.equals(player.getUniqueId()) && !player.isOp(), "Guest identity or permission mismatch");
         if (clover) {
             for (String name : List.of("CloverGraves", "CloverChat", "CloverRep", "CloverReports", "CloverBadges",
-                                        "UltraPermissions", "TAB", "PlaceholderAPI")) {
+                                        "CloverCheck", "UltraPermissions", "TAB", "PlaceholderAPI")) {
                 require(Bukkit.getPluginManager().isPluginEnabled(name), "Disabled plugin: " + name);
             }
+            var check = Bukkit.getPluginCommand("clovercheck:check");
+            require(check != null && check.getPlugin() == Bukkit.getPluginManager().getPlugin("CloverCheck"),
+                    "Missing CloverCheck command");
+            require(!player.hasPermission("clovercheck.use"), "Guest inherited staff permissions");
             player.addAttachment(this, "axgraves.allowgraves", true);
             player.addAttachment(this, "cloverchat.chat.use", true);
             player.updateCommands();
@@ -104,6 +109,15 @@ public final class ReleaseProbe extends JavaPlugin implements Listener {
                 event.setShouldDropExperience(false);
             }
         }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onGraveDeath(PlayerDeathEvent event) {
+        if (!clover || legacyGraves) return;
+        require(!event.getKeepLevel() && event.getNewLevel() == 0 && event.getNewExp() == 0
+                && event.getNewTotalExp() == 0 && event.getDroppedExp() == 0
+                && !event.shouldDropExperience(), "CloverGraves did not schedule an XP reset");
+        graveXpPlans++;
     }
 
     @EventHandler public void onRespawn(PlayerRespawnEvent event) {
@@ -182,7 +196,18 @@ public final class ReleaseProbe extends JavaPlugin implements Listener {
             return;
         }
         checkDrops(player, carpet && joins == 1 ? 7 : 0);
-        if (clover) check(player, 0, 0, 0);
+        if (clover) {
+            if (legacyGraves) {
+                // 2.2.0 zeroes the live player inside the death listener.
+                check(player, 0, 0, 0);
+            } else {
+                // 2.3.1 sets PlayerDeathEvent's respawn values. The dead player's
+                // original level remains visible until ServerPlayer.reset().
+                require(graveXpPlans == 1, "Missing or duplicate grave XP plan");
+                check(player, 0, 0, 10);
+                require(player.getTotalExperience() == 160, "XP changed before respawn");
+            }
+        }
         if (carpet && joins == 1) check(player, 0, 2, 10);
     }
 
@@ -194,6 +219,7 @@ public final class ReleaseProbe extends JavaPlugin implements Listener {
 
     private void grave(Player player, boolean collect) throws ReflectiveOperationException {
         check(player, 0, 0, 0);
+        require(player.getTotalExperience() == 0, "Total XP leaked through respawn or reconnect");
         var all = graves();
         require(all.size() == 1, "Expected one active grave, got " + all.size());
         Object grave = all.getFirst();
@@ -215,6 +241,9 @@ public final class ReleaseProbe extends JavaPlugin implements Listener {
             }
             require(graves().isEmpty(), "Claimed grave still active");
             check(player, 3, 2, 10);
+            // 2.2.0 restores the spendable level/progress only. 2.3.1 also
+            // restores Bukkit's separate total-experience counter.
+            if (!legacyGraves) require(player.getTotalExperience() == 160, "Grave recovery changed total XP");
             getLogger().info("STACK_GRAVE_RECOVERED diamonds=3 gold=2 xp=160");
         }
     }
