@@ -1,31 +1,35 @@
 {
   "CloverChat": {
-    "url": "https://github.com/slyphmp4/CloverChat/releases/download/v1.11.0/CloverChat.jar",
-    "sha256": "ca03a18ef9cfcaba69dbeba25e31720c0e4c5ba7063e10e1acc5e72814bcf2e0"
+    "url": "https://github.com/slyphmp4/CloverChat/releases/download/v1.13.0/CloverChat.jar",
+    "sha256": "ef0556b3b43e1c148092027e78ef3de79933daf4ca56bac238349b82e3352857"
   },
   "CloverBadges": {
     "url": "https://github.com/slyphmp4/CloverBadges/releases/download/v1.14.4/CloverBadges-1.14.4.jar",
     "sha256": "4904772d81b28637cd93182a9b352a41e24006f480043f857657cd57368a5191"
   },
   "CloverRep": {
-    "url": "https://github.com/slyphmp4/CloverRep/releases/download/v1.8.1/CloverRep-1.8.1.jar",
-    "sha256": "5979060baa654050f208a198b7b6f94cd4a8421a5ee3146de8f398acaefc0613"
+    "url": "https://github.com/slyphmp4/CloverRep/releases/download/v1.9.0/CloverRep-1.9.0.jar",
+    "sha256": "f9e6d9df4874d11990068464c9c6e7b936048273408d3805b889c34bdf9279c3"
   },
   "CloverReports": {
-    "url": "https://github.com/slyphmp4/CloverReports/releases/download/v1.4.0/CloverReports-1.4.0.jar",
-    "sha256": "d4d1209f6eb71f6f2694b39fedfed9e35f5cd3ca09fe2e138d437afe048eae95"
+    "url": "https://github.com/slyphmp4/CloverReports/releases/download/v1.5.0/CloverReports-1.5.0.jar",
+    "sha256": "3bf535beb704f365f795debd87f057f2e20231460e14a30a487dd324273cac64"
   },
-  "CloverGraves": {
+  "CloverGraves-2.2": {
     "url": "https://github.com/slyphmp4/CloverGraves/releases/download/v2.2.0/CloverGraves-2.2.0.jar",
     "sha256": "130ee58f1d5d4257b50727db5798fd807bf4e027271b949fe8e1bb5d9b268155"
   },
+  "CloverGraves": {
+    "url": "https://github.com/slyphmp4/CloverGraves/releases/download/v2.3.1/CloverGraves-2.3.1.jar",
+    "sha256": "2bd03f6b155c3fba20e358b896637cff4858ec067d495c78e0734a2111570ac3"
+  },
   "UltraPermissions": {
-    "url": "https://github.com/slyphmp4/UltraPermissions/releases/download/v5.6.20/UltraPermissions.jar",
-    "sha256": "6592f67b38e30ce2b6d02fa7bd35107476420decf839e9589772f0579b04c15a"
+    "url": "https://github.com/slyphmp4/UltraPermissions/releases/download/v5.6.21/UltraPermissions.jar",
+    "sha256": "8e9e1497dcebc859209d5ad1e38066fe753c2c937fe1f2c408f6119ab1b127fc"
   },
   "TAB": {
-    "url": "https://github.com/NEZNAMY/TAB/releases/download/6.2.1/TAB.v6.2.1.jar",
-    "sha256": "0b6a21af6fd3b113c05821daaed00ff92234a84ca94b29b3aec0ef1bd313b8a9"
+    "url": "https://github.com/NEZNAMY/TAB/releases/download/6.3.0/TAB.v6.3.0.jar",
+    "sha256": "cc3abae189503a34d4d70aa869a9d9e85f9b6328b55588d26c0fbb52bf2a2000"
   },
   "PlaceholderAPI": {
     "url": "https://cdn.modrinth.com/data/lKEzGugV/versions/pIvQcXW8/PlaceholderAPI-2.12.3.jar",
@@ -34,5 +38,9 @@
   "Velocity": {
     "url": "https://fill-data.papermc.io/v1/objects/6622980619aead6af068aa92cc4d0b2078c1e1e58720d17afde213149397c9df/velocity-4.3.2-SNAPSHOT-59.jar",
     "sha256": "6622980619aead6af068aa92cc4d0b2078c1e1e58720d17afde213149397c9df"
+  },
+  "CloverCheck": {
+    "url": "https://github.com/slyphmp4/CloverCheck/releases/download/v1.3.0/CloverCheck-1.3.0.jar",
+    "sha256": "40782e070e7ecb0e9bb536389f183ac12c3e00d39198c0ef57ced398960e9a7b"
   }
 }

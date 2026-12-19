@@ -58,7 +58,7 @@ No old branch history or 26.2 release was replaced.
 | Gradle | 9.8.1 |
 | Fabric Loom | 1.17.21 |
 | Fabric Loader | 0.20.1 |
-| Fabric API | 0.166.2+26.3 |
+| Fabric API | 0.170.0+26.3 |
 | Paper API | 26.3.build.249-stable |
 | Adventure | 5.2.0, matching Paper's BOM |
 
@@ -141,7 +141,7 @@ cause, not a proven diagnosis: the old job did not upload its `hs_err` file.
 Require a new successful LAN run; do not turn that native failure into a pass
 by ignoring the exit code or dropping an assertion.
 
-This port pins Loader 0.20.1 and API 0.166.2+26.3. Loom is updated within 1.17,
+This port pins Loader 0.20.1 and API 0.170.0+26.3. Loom is updated within 1.17,
 and Gradle within 9.8. Follow-up validation uses these exact pins.
 
 On `e991a2e0`, both LAN worlds passed and the old native abort did not recur,

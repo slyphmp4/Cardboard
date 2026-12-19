@@ -5,5 +5,5 @@
   "name": "Direct client smoke",
   "environment": "client",
   "entrypoints": { "client": ["org.cardboardpowered.test.DirectClient"] },
-  "depends": { "minecraft": "26.3", "java": ">=25", "fabricloader": ">=0.20.1", "fabric-api": ">=0.166.2+26.3" }
+  "depends": { "minecraft": "26.3", "java": ">=25", "fabricloader": ">=0.20.1", "fabric-api": ">=0.170.0+26.3" }
 }

@@ -226,7 +226,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        stack: [clover, stock, velocity]
+        stack: [clover, clover-graves-2.2, stock, velocity]
     needs: cardboard
     runs-on: ubuntu-24.04
     timeout-minutes: 20

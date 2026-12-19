@@ -13,12 +13,12 @@ import port263_hardening as harness
 
 LOCK = json.loads(Path(__file__).with_name('release-stack.lock.json').read_text())
 PLUGINS = ('CloverChat', 'CloverBadges', 'CloverReports', 'CloverRep', 'CloverGraves',
-           'PlaceholderAPI', 'TAB', 'UltraPermissions')
+           'CloverCheck', 'PlaceholderAPI', 'TAB', 'UltraPermissions')
 
 
-def install(folder, name):
+def install(folder, name, *, fixture=None):
     folder.mkdir(exist_ok=True)
-    artifact = LOCK[name]
+    artifact = LOCK[fixture or name]
     jar = folder / (name + '.jar')
     harness.download(artifact['url'], jar, 'sha256', artifact['sha256'])
     print('INSTALLED', name, artifact['sha256'], flush=True)
@@ -69,13 +69,19 @@ announce-proxy-commands = false
 
 
 def run(root, profile):
+    legacy_graves = profile == 'clover-graves-2.2'
+    if legacy_graves:
+        profile = 'clover'
     launcher = client.provision(root, 'cardboard')
     (root / 'plugins').mkdir(exist_ok=True)
     shutil.copyfile(client.FIXTURES / 'CardboardReleaseProbe.jar', root / 'plugins/CardboardReleaseProbe.jar')
     args = ['-Dcardboard.testStack=' + profile]
     if profile == 'clover':
         for name in PLUGINS:
-            install(root / 'plugins', name)
+            fixture = 'CloverGraves-2.2' if legacy_graves and name == 'CloverGraves' else name
+            install(root / 'plugins', name, fixture=fixture)
+        if legacy_graves:
+            args.append('-Dcardboard.legacyGraves=true')
         args.append('-Dclovergraves.compatTest=true')
     elif profile == 'velocity':
         properties = root / 'server.properties'
@@ -92,11 +98,13 @@ def run(root, profile):
             log = console.read_text(errors='replace')
             if profile == 'clover':
                 for name in PLUGINS:
-                    if f'Enabling {name} v' not in log:
-                        raise AssertionError(f'Plugin not enabled: {name}')
+                    if log.count(f'Enabling {name} v') != 1:
+                        raise AssertionError(f'Expected one enable for {name}')
                 if 'is not supported.' in log or 'Unknown server version' in log:
                     raise AssertionError('Plugin rejected this server version')
-                if 'CLOVERGRAVES_CARDBOARD_26_3_SELFTEST_PASS' not in log:
+                marker = ('CLOVERGRAVES_CARDBOARD_26_3_SELFTEST_PASS' if legacy_graves
+                          else 'CLOVERGRAVES_COMPAT_SELFTEST_PASS')
+                if log.count(marker) != 1:
                     raise AssertionError('CloverGraves lifecycle probe failed')
             harness.verify_console_log(console)
             with velocity(root, phase) if profile == 'velocity' else nullcontext():
@@ -138,6 +146,11 @@ def run(root, profile):
         finally:
             harness.stop(server, output)
         harness.verify_console_log(console)
+        if profile == 'clover':
+            stopped = console.read_text(errors='replace')
+            for name in PLUGINS:
+                if stopped.count(f'Disabling {name} v') != 1:
+                    raise AssertionError(f'Expected one disable for {name}')
         print('RELEASE_STACK_PASS', profile, phase, flush=True)
 
 
