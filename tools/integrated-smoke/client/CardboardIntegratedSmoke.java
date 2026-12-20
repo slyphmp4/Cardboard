@@ -179,6 +179,30 @@ public final class CardboardIntegratedSmoke implements ClientModInitializer {
                 WorldPresets::createNormalWorldDimensions, new TitleScreen());
     }
 
+    private static void verifySpawnFilter(org.bukkit.World world) {
+        var nativeWorld = (org.cardboardpowered.impl.world.CraftWorld) world;
+        var state = net.minecraft.world.level.NaturalSpawner.createState(289, java.util.List.of(),
+                (pos, consumer) -> {}, new net.minecraft.world.level.LocalMobCapCalculator(
+                        nativeWorld.getHandle().getChunkSource().chunkMap));
+        var bridge = (org.cardboardpowered.bridge.world.level.SpawnStateBridge) (Object) state;
+        var monster = net.minecraft.world.entity.MobCategory.MONSTER;
+        bridge.cardboard$setSpawnWorld(nativeWorld);
+        try {
+            world.setTicksPerMonsterSpawns(1);
+            world.setMonsterSpawnLimit(0);
+            require(!net.minecraft.world.level.NaturalSpawner.getFilteredSpawningCategories(state, true, true)
+                    .contains(monster), "Zero limit ignored by native spawn filter");
+            world.setMonsterSpawnLimit(1);
+            require(net.minecraft.world.level.NaturalSpawner.getFilteredSpawningCategories(state, true, true)
+                    .contains(monster), "Positive limit ignored by native spawn filter");
+            world.setTicksPerMonsterSpawns(0);
+            require(!net.minecraft.world.level.NaturalSpawner.getFilteredSpawningCategories(state, true, true)
+                    .contains(monster), "Zero interval ignored by native spawn filter");
+        } finally {
+            bridge.cardboard$setSpawnWorld(null);
+        }
+    }
+
     private static void verifyWorldSettings(org.bukkit.World world, MinecraftServer server) {
         var category = org.bukkit.entity.SpawnCategory.MONSTER;
         var end = ((org.cardboardpowered.bridge.world.level.LevelBridge)
@@ -194,6 +218,7 @@ public final class CardboardIntegratedSmoke implements ClientModInitializer {
             world.setSimulationDistance(simulation == 5 ? 6 : 5);
             require(world.getViewDistance() == (view == 3 ? 4 : 3)
                     && world.getSimulationDistance() == (simulation == 5 ? 6 : 5), "World distance ignored");
+            verifySpawnFilter(world);
             world.setSpawnLimit(category, 23);
             world.setTicksPerSpawns(category, 13);
             require(world.getMonsterSpawnLimit() == 23 && world.getTicksPerMonsterSpawns() == 13,
