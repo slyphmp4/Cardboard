@@ -22,6 +22,7 @@ import java.io.File;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.EnumMap;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -65,6 +66,7 @@ import org.bukkit.craftbukkit.util.CraftDifficulty;
 import org.bukkit.craftbukkit.util.CraftLocation;
 import org.bukkit.craftbukkit.util.CraftMagicNumbers;
 import org.bukkit.craftbukkit.util.CraftNamespacedKey;
+import org.bukkit.craftbukkit.util.CraftSpawnCategory;
 import org.bukkit.entity.*;
 import org.bukkit.entity.minecart.CommandMinecart;
 import org.bukkit.entity.minecart.ExplosiveMinecart;
@@ -189,6 +191,9 @@ public class CraftWorld extends CraftRegionAccessor implements World {
 	private final MetadataStoreBase<Block> blockMetadata = MetadataStoreImpl.newBlockMetadataStore(this);
 
 	private ServerLevel world;
+	// Read bukkit.yml once per world, never per chunk or per spawn attempt.
+	private final EnumMap<SpawnCategory, Integer> spawnLimits = new EnumMap<>(SpawnCategory.class);
+	private final EnumMap<SpawnCategory, Integer> spawnIntervals = new EnumMap<>(SpawnCategory.class);
 	private String name;
 	private WorldBorder worldBorder;
 	private boolean voidDamageEnabled = true;
@@ -202,6 +207,11 @@ private final Map<ChunkPos, Set<Plugin>> pluginChunkTickets = new java.util.Hash
 	public CraftWorld(String name, ServerLevel world) {
 		this.world = world;
 		this.name = name;
+		for (SpawnCategory category : SpawnCategory.values()) {
+			if (!CraftSpawnCategory.isValidForLimits(category)) continue;
+			spawnLimits.put(category, CraftServer.INSTANCE.getSpawnLimit(category));
+			spawnIntervals.put(category, CraftServer.INSTANCE.getTicksPerSpawns(category));
+		}
 	}
 
 	public CraftWorld(ServerLevel world) {
@@ -288,11 +298,7 @@ private final Map<ChunkPos, Set<Plugin>> pluginChunkTickets = new java.util.Hash
 	}
 	@Override
 	public boolean canGenerateStructures() {
-		return true; // TODO
-		/*
-		return world.getLevelData() instanceof PrimaryLevelData prop
-				&& prop.worldGenOptions().generateStructures();
-				*/
+		return world.getServer().getWorldGenSettings().options().generateStructures();
 	}
 
 	@Override
@@ -398,18 +404,6 @@ private final Map<ChunkPos, Set<Plugin>> pluginChunkTickets = new java.util.Hash
 	public boolean getAllowMonsters() {
 		return ((org.cardboardpowered.bridge.server.level.ServerChunkCacheBridge)
 				(Object) this.world.getChunkSource()).cardboard$getSpawnEnemies();
-	}
-
-	@Override
-	public int getAmbientSpawnLimit() {
-		// TODO Auto-generated method stub
-		return 0;
-	}
-
-	@Override
-	public int getAnimalSpawnLimit() {
-		// TODO Auto-generated method stub
-		return 0;
 	}
 
 	@Override
@@ -792,12 +786,6 @@ private final Map<ChunkPos, Set<Plugin>> pluginChunkTickets = new java.util.Hash
 	}
 
 	@Override
-	public int getMonsterSpawnLimit() {
-		// TODO Auto-generated method stub
-		return 0;
-	}
-
-	@Override
 	public String getName() {
 		return name;
 	}
@@ -929,30 +917,6 @@ private final Map<ChunkPos, Set<Plugin>> pluginChunkTickets = new java.util.Hash
 	}
 
 	@Override
-	public long getTicksPerAmbientSpawns() {
-		// TODO Auto-generated method stub
-		return 0;
-	}
-
-	@Override
-	public long getTicksPerAnimalSpawns() {
-		// TODO Auto-generated method stub
-		return 0;
-	}
-
-	@Override
-	public long getTicksPerMonsterSpawns() {
-		// TODO Auto-generated method stub
-		return 0;
-	}
-
-	@Override
-	public long getTicksPerWaterSpawns() {
-		// TODO Auto-generated method stub
-		return 0;
-	}
-
-	@Override
 	public long getTime() {
 		return world.getGameTime();
 	}
@@ -967,12 +931,6 @@ private final Map<ChunkPos, Set<Plugin>> pluginChunkTickets = new java.util.Hash
 	public boolean equals(Object obj) {
 		return obj != null && this.getClass() == obj.getClass() &&
 				this.getName().equals(((CraftWorld) obj).getName());
-	}
-
-	@Override
-	public int getWaterAnimalSpawnLimit() {
-		// TODO Auto-generated method stub
-		return 0;
 	}
 
 	@Override
@@ -1473,16 +1431,6 @@ private final Map<ChunkPos, Set<Plugin>> pluginChunkTickets = new java.util.Hash
 	}
 
 	@Override
-	public void setAmbientSpawnLimit(int arg0) {
-		// TODO Auto-generated method stub
-	}
-
-	@Override
-	public void setAnimalSpawnLimit(int arg0) {
-		// TODO Auto-generated method stub
-	}
-
-	@Override
 	public void setAutoSave(boolean arg0) {
 		world.noSave = !arg0;
 	}
@@ -1606,11 +1554,6 @@ private final Map<ChunkPos, Set<Plugin>> pluginChunkTickets = new java.util.Hash
 		// TODO Auto-generated method stub
 	}
 
-	@Override
-	public void setMonsterSpawnLimit(int arg0) {
-		// TODO Auto-generated method stub
-	}
-
 	// TODO: Is this unused in Paper, besides in CraftWorld?
 	public TriState pvpMode = TriState.NOT_SET;
 	
@@ -1683,36 +1626,11 @@ private final Map<ChunkPos, Set<Plugin>> pluginChunkTickets = new java.util.Hash
 	}
 
 	@Override
-	public void setTicksPerAmbientSpawns(int arg0) {
-		// TODO Auto-generated method stub
-	}
-
-	@Override
-	public void setTicksPerAnimalSpawns(int arg0) {
-		// TODO Auto-generated method stub
-	}
-
-	@Override
-	public void setTicksPerMonsterSpawns(int arg0) {
-		// TODO Auto-generated method stub
-	}
-
-	@Override
-	public void setTicksPerWaterSpawns(int arg0) {
-		// TODO Auto-generated method stub
-	}
-
-	@Override
     public void setTime(long time) {
         long margin = (time - this.getFullTime()) % SharedConstants.TICKS_PER_GAME_DAY;
         if (margin < 0) margin += SharedConstants.TICKS_PER_GAME_DAY;
         this.setFullTime(this.getFullTime() + margin);
     }
-
-	@Override
-	public void setWaterAnimalSpawnLimit(int arg0) {
-		// TODO Auto-generated method stub
-	}
 
 	@Override
 	public void setWeatherDuration(int arg0) {
@@ -2410,10 +2328,6 @@ return (T) ((EntityBridge) entity).getBukkitEntity();
 		return ((org.cardboardpowered.mixin.server.level.ChunkMapViewDistanceAccessor) (Object) this.world.getChunkSource().chunkMap).cardboard$getViewDistance();
 	}
 
-	public void setWaterAmbientSpawnLimit(int i) {
-		// TODO Auto-generated method stub
-	}
-
 	@Override
 	public Spigot spigot() {
 		return new Spigot() {
@@ -2423,23 +2337,6 @@ return (T) ((EntityBridge) entity).getBukkitEntity();
 
 	public MetadataStoreBase<Block> getBlockMetadata() {
 		return blockMetadata;
-	}
-
-	@Override
-	public long getTicksPerWaterAmbientSpawns() {
-		// TODO Auto-generated method stub
-		return 0;
-	}
-
-	@Override
-	public int getWaterAmbientSpawnLimit() {
-		// TODO Auto-generated method stub
-		return 0;
-	}
-
-	@Override
-	public void setTicksPerWaterAmbientSpawns(int arg0) {
-		// TODO Auto-generated method stub
 	}
 
 	@Override
@@ -2541,11 +2438,24 @@ return (T) ((EntityBridge) entity).getBukkitEntity();
 	}
 
 	@Override
-	public void setViewDistance(int arg0) {
-		Preconditions.checkArgument(arg0 >= 2 && arg0 <= 32, "View distance must be in [2, 32]: %s", arg0);
-		((org.cardboardpowered.mixin.server.level.ChunkMapViewDistanceAccessor) (Object) this.world.getChunkSource().chunkMap).cardboard$setViewDistance(arg0);
-		for (ServerPlayer player : this.world.players()) {
-			player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetChunkCacheRadiusPacket(arg0));
+	public void setViewDistance(int distance) {
+		checkDistance(distance, false);
+		if (getViewDistance() == distance) return;
+		((org.cardboardpowered.mixin.server.level.ChunkMapViewDistanceAccessor) (Object) world.getChunkSource().chunkMap)
+				.cardboard$setViewDistance(distance);
+		sendChunkRadius();
+	}
+
+	private void checkDistance(int distance, boolean allowReset) {
+		Preconditions.checkArgument((allowReset && distance == -1) || (distance >= 2 && distance <= 32),
+				"Invalid chunk distance: %s", distance);
+		Preconditions.checkState(world.getServer().isSameThread(), "Distance must be changed on the server thread");
+	}
+
+	private void sendChunkRadius() {
+		int radius = getSendViewDistance();
+		for (ServerPlayer player : world.players()) {
+			player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetChunkCacheRadiusPacket(radius));
 		}
 	}
 
@@ -2792,20 +2702,8 @@ return (T) ((EntityBridge) entity).getBukkitEntity();
 
 	@Override
 	public int getSendViewDistance() {
-		// TODO Auto-generated method stub
-		return 0;
-	}
-
-	@Override
-	public long getTicksPerWaterUndergroundCreatureSpawns() {
-		// TODO Auto-generated method stub
-		return 0;
-	}
-
-	@Override
-	public int getWaterUndergroundCreatureSpawnLimit() {
-		// TODO Auto-generated method stub
-		return 0;
+		int limit = ((ChunkMapBridge) (Object) world.getChunkSource().chunkMap).cardboard$getSendLimit();
+		return limit < 0 ? getViewDistance() : Math.min(limit, getViewDistance());
 	}
 
 	@Override
@@ -2846,21 +2744,17 @@ return (T) ((EntityBridge) entity).getBukkitEntity();
 	   }
 
 	@Override
-	public void setSendViewDistance(int i) {
-		// TODO Auto-generated method stub
-
-	}
-
-	@Override
-	public void setTicksPerWaterUndergroundCreatureSpawns(int i) {
-		// TODO Auto-generated method stub
-
-	}
-
-	@Override
-	public void setWaterUndergroundCreatureSpawnLimit(int i) {
-		// TODO Auto-generated method stub
-
+	public void setSendViewDistance(int distance) {
+		checkDistance(distance, true);
+		int previous = getSendViewDistance();
+		var map = world.getChunkSource().chunkMap;
+		((ChunkMapBridge) (Object) map).cardboard$setSendLimit(distance);
+		if (getSendViewDistance() == previous) return;
+		sendChunkRadius();
+		for (ServerPlayer player : world.players()) {
+			((org.cardboardpowered.mixin.server.level.ChunkMapViewDistanceAccessor) (Object) map)
+					.cardboard$updateChunkTracking(player);
+		}
 	}
 
 	// 1.18.2 API:
@@ -2917,40 +2811,49 @@ return (T) ((EntityBridge) entity).getBukkitEntity();
 
 	@Override
 	public int getSimulationDistance() {
-		// TODO Auto-generated method stub
-		return 8;
+		return world.getChunkSource().distanceManager.simulationDistance;
 	}
 
 	@Override
-	public int getSpawnLimit(@NotNull SpawnCategory arg0) {
-		// TODO Auto-generated method stub
-		return 0;
-	}
-	
-	@Override
-	public long getTicksPerSpawns(@NotNull SpawnCategory arg0) {
-		// TODO Auto-generated method stub
-		return 0;
+	public void setSimulationDistance(int distance) {
+		checkDistance(distance, false);
+		if (getSimulationDistance() == distance) return;
+		world.getChunkSource().setSimulationDistance(distance);
+		for (ServerPlayer player : world.players()) {
+			player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetSimulationDistancePacket(distance));
+		}
 	}
 
-	@Override
-	public void setSimulationDistance(int arg0) {
-		// TODO Auto-generated method stub
-
+	private static void checkSpawnCategory(SpawnCategory category) {
+		Preconditions.checkArgument(CraftSpawnCategory.isValidForLimits(category), "Unsupported spawn category: %s", category);
 	}
 
 	@Override
-	public void setSpawnLimit(@NotNull SpawnCategory arg0, int arg1) {
-		// TODO Auto-generated method stub
-
+	public int getSpawnLimit(@NotNull SpawnCategory category) {
+		checkSpawnCategory(category);
+		return spawnLimits.get(category);
 	}
 
 	@Override
-	public void setTicksPerSpawns(@NotNull SpawnCategory arg0, int arg1) {
-		// TODO Auto-generated method stub
-
+	public long getTicksPerSpawns(@NotNull SpawnCategory category) {
+		checkSpawnCategory(category);
+		return spawnIntervals.get(category);
 	}
-	
+
+	@Override
+	public void setSpawnLimit(@NotNull SpawnCategory category, int limit) {
+		checkSpawnCategory(category);
+		Preconditions.checkState(world.getServer().isSameThread(), "Spawning must be changed on the server thread");
+		spawnLimits.put(category, limit < 0 ? CraftServer.INSTANCE.getSpawnLimit(category) : limit);
+	}
+
+	@Override
+	public void setTicksPerSpawns(@NotNull SpawnCategory category, int period) {
+		checkSpawnCategory(category);
+		Preconditions.checkState(world.getServer().isSameThread(), "Spawning must be changed on the server thread");
+		spawnIntervals.put(category, period < 0 ? CraftServer.INSTANCE.getTicksPerSpawns(category) : period);
+	}
+
 	// 1.19.2
 
 	@Override
@@ -3471,7 +3374,7 @@ this.world.getServer().execute(cb);
 
 	@Override
 	public boolean hasBonusChest() {
-		return true; // this.nms.option.getGeneratorOptions().hasBonusChest();
+		return world.getServer().getWorldGenSettings().options().generateBonusChest();
 	}
 
 	@Override

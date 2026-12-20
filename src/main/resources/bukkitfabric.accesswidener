@@ -976,3 +976,8 @@ accessible field net/minecraft/world/item/crafting/TransmuteRecipe result Lnet/m
 accessible method net/minecraft/server/level/ServerLevel sendParticles (Lnet/minecraft/server/level/ServerPlayer;ZDDDLnet/minecraft/network/protocol/Packet;)Z
 
 accessible method net/minecraft/world/entity/Entity getDefaultGravity ()D
+
+# Use the live simulation distance and the vanilla mob-cap scaling factor.
+accessible field net/minecraft/server/level/ServerChunkCache distanceManager Lnet/minecraft/server/level/DistanceManager;
+accessible field net/minecraft/server/level/DistanceManager simulationDistance I
+accessible field net/minecraft/world/level/NaturalSpawner MAGIC_NUMBER I

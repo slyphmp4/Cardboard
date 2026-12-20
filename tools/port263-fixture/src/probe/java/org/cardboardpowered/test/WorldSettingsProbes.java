@@ -26,16 +26,21 @@ final class WorldSettingsProbes {
             int previous = world.getSimulationDistance(), otherDistance = other.getSimulationDistance();
             int view = world.getViewDistance(), serverDistance = Bukkit.getServer().getSimulationDistance();
             try {
+                // The Paper reference bounds the effective simulation distance by the loaded area.
+                world.setViewDistance(7);
                 world.setSimulationDistance(5);
                 require(world.getSimulationDistance() == 5, "Simulation distance stayed at " + world.getSimulationDistance());
-                require(other.getSimulationDistance() == otherDistance && world.getViewDistance() == view
+                require(other.getSimulationDistance() == otherDistance && world.getViewDistance() == 7
                         && Bukkit.getServer().getSimulationDistance() == serverDistance, "Simulation setting leaked");
-                invalid(() -> world.setSimulationDistance(1));
+                invalid(() -> world.setSimulationDistance(-2));
                 invalid(() -> world.setSimulationDistance(33));
                 require(world.getSimulationDistance() == 5, "Invalid simulation distance was applied");
                 world.setSimulationDistance(2);
                 require(world.getSimulationDistance() == 2, "Minimum simulation distance was rejected");
-            } finally { world.setSimulationDistance(previous); }
+            } finally {
+                world.setViewDistance(view);
+                world.setSimulationDistance(previous);
+            }
         });
         check.accept("world-send-distance-reset-and-isolation", () -> {
             var other = Bukkit.getWorlds().stream().filter(w -> !w.equals(world)).findFirst().orElseThrow();
@@ -45,8 +50,10 @@ final class WorldSettingsProbes {
                 world.setSendViewDistance(3);
                 require(world.getSendViewDistance() == 3, "Send distance stayed at " + world.getSendViewDistance());
                 require(world.getViewDistance() == 6 && other.getSendViewDistance() == otherSend, "Send distance leaked");
-                invalid(() -> world.setSendViewDistance(1));
+                invalid(() -> world.setSendViewDistance(-2));
                 invalid(() -> world.setSendViewDistance(33));
+                world.setSendViewDistance(9);
+                require(world.getSendViewDistance() == 6, "Sent radius exceeded view distance");
                 world.setSendViewDistance(-1);
                 require(world.getSendViewDistance() == world.getViewDistance(), "Default send distance not restored");
             } finally {
@@ -179,6 +186,22 @@ final class WorldSettingsProbes {
     }
 
     static void verifyNative(World world, BiConsumer<String, WorldRayTraceProbes.Checked> check) {
+        check.accept("world-simulation-native-distance-manager", () -> {
+            int previous = world.getSimulationDistance();
+            try {
+                var level = world.getClass().getMethod("getHandle").invoke(world);
+                var cache = level.getClass().getMethod("getChunkSource").invoke(level);
+                var manager = Class.forName("net.minecraft.server.level.ServerChunkCache").getDeclaredField("distanceManager");
+                manager.setAccessible(true);
+                var distance = Class.forName("net.minecraft.server.level.DistanceManager").getDeclaredField("simulationDistance");
+                distance.setAccessible(true);
+                require(previous == distance.getInt(manager.get(cache)), "Wrong initial native simulation distance");
+                world.setSimulationDistance(4);
+                require(distance.getInt(manager.get(cache)) == 4, "Simulation setting missed the native distance manager");
+                invalid(() -> world.setSimulationDistance(1));
+                invalid(() -> world.setSendViewDistance(1));
+            } finally { world.setSimulationDistance(previous); }
+        });
         check.accept("world-view-distance-native-tracker-oracle", () -> {
             int previous = world.getViewDistance();
             try {

@@ -301,6 +301,11 @@ def acceptance(directory, rcon, process, seconds):
     wait_until(lambda: 'running=false' in rcon.command('cardboardtorture status'), 45, 'Workload cleanup timed out')
     status = rcon.command('cardboardtorture status')
     (directory / 'workload-final.txt').write_text(status, encoding='utf-8')
+    print(status, flush=True)
+    summary = rcon.command('port263audit status').split('PORT263_AUDIT')[0].strip()
+    if 'TICK_SAMPLE n=' not in summary:
+        raise AssertionError('Missing workload tick sample')
+    print(summary, flush=True)
     for expected in ['workload failures=0', 'entityTickets=0']:
         if expected not in status:
             raise AssertionError(status)
