@@ -4,7 +4,11 @@ pluginManagement {
             name = 'Fabric'
             url = 'https://maven.fabricmc.net/'
         }
-        mavenCentral()
+        if (System.getenv('GITHUB_ACTIONS') == 'true') {
+            maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
+        } else {
+            mavenCentral()
+        }
         gradlePluginPortal()
     }
 }
