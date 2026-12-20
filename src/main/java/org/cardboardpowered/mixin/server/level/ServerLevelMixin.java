@@ -1,5 +1,6 @@
 package org.cardboardpowered.mixin.server.level;
 
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Executor;
@@ -48,6 +49,12 @@ import net.minecraft.world.level.storage.ServerLevelData;
 
 @Mixin(ServerLevel.class)
 public class ServerLevelMixin extends LevelMixin implements ServerLevelBridge {
+
+    @ModifyReturnValue(method = "isPvpAllowed", at = @At("RETURN"))
+    private boolean cardboard$worldPvp(boolean vanilla) {
+        var world = this.cardboard$getWorld();
+        return world == null ? vanilla : world.pvpMode.toBooleanOrElse(vanilla);
+    }
 
     /** The Paper NMS lookup used by plugins must not load missing chunks. */
     @Unique

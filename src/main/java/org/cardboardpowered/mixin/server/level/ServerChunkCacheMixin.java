@@ -1,5 +1,6 @@
 package org.cardboardpowered.mixin.server.level;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.world.level.NaturalSpawner;
 import org.bukkit.entity.SpawnCategory;
@@ -10,7 +11,6 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Constant;
-import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
 
 @Mixin(ServerChunkCache.class)
@@ -37,9 +37,9 @@ public abstract class ServerChunkCacheMixin implements ServerChunkCacheBridge {
         this.cardboard$spawnFriendlies = spawnFriendlies;
     }
 
-    // Bind only the state used for this level's native category filter.
-    @ModifyArg(method = "tickChunks(Lnet/minecraft/util/profiling/ProfilerFiller;)V", index = 0,
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/NaturalSpawner;getFilteredSpawningCategories(Lnet/minecraft/world/level/NaturalSpawner$SpawnState;ZZ)Ljava/util/List;"))
+    // Attach the world at state creation, before the unmodified vanilla category filter.
+    @ModifyExpressionValue(method = "tickChunks(Lnet/minecraft/util/profiling/ProfilerFiller;)V",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/NaturalSpawner;createState(ILnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/level/NaturalSpawner$ChunkGetter;Lnet/minecraft/world/level/LocalMobCapCalculator;)Lnet/minecraft/world/level/NaturalSpawner$SpawnState;"))
     private NaturalSpawner.SpawnState cardboard$bindSpawnWorld(NaturalSpawner.SpawnState state) {
         var world = ((LevelBridge) ((ServerChunkCache) (Object) this).getLevel()).cardboard$getWorld();
         ((SpawnStateBridge) (Object) state).cardboard$setSpawnWorld(world);

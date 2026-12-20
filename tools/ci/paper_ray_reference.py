@@ -32,6 +32,8 @@ CASES = {
     'template-entity-spawn-events-and-cancellation', 'template-region-spawn-queue-and-failure',
     'raid-pdc-stable-container-and-independent-raids', 'raid-pdc-arrays-nested-copy-and-byte-contracts',
     'raid-pdc-native-nbt-codec-roundtrip', 'raid-pdc-old-empty-malformed-nbt-and-validation',
+    'world-day-clock-and-game-age', 'world-weather-clear-duration-and-thunder',
+    'world-dimension-properties', 'world-pvp-rule-roundtrip-and-isolation',
     'world-simulation-distance-validation-and-isolation', 'world-send-distance-reset-and-isolation',
     'world-spawn-settings-and-legacy-aliases', 'world-bonus-chest-disabled',
     'world-view-distance-aliases-validation-and-isolation', 'world-void-settings-roundtrip-and-isolation',

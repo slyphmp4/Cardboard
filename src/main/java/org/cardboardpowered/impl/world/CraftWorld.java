@@ -22,8 +22,8 @@ import java.io.File;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.EnumMap;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -598,6 +598,7 @@ private final Map<ChunkPos, Set<Plugin>> pluginChunkTickets = new java.util.Hash
 			if (bukkit == null) {
 				throw new IllegalArgumentException("Unknown gamerule: " + rule);
 			} else {
+				if (bukkit == org.bukkit.GameRules.PVP) return Boolean.toString(getPVP());
 				return this.getHandle().getGameRules().getAsString(CraftGameRule.bukkitToMinecraft(bukkit));
 			}
 		}
@@ -606,6 +607,7 @@ private final Map<ChunkPos, Set<Plugin>> pluginChunkTickets = new java.util.Hash
 	@Override
 	public <T> T getGameRuleValue(@NotNull GameRule<T> rule) {
 		Preconditions.checkArgument(rule != null, "GameRule cannot be null");
+		if (rule == org.bukkit.GameRules.PVP) return rule.getType().cast(getPVP());
 		T value = this.getHandle().getGameRules().get(CraftGameRule.bukkitToMinecraft(rule));
 		return shimLegacyValue(value, rule);
 	}
@@ -823,8 +825,7 @@ private final Map<ChunkPos, Set<Plugin>> pluginChunkTickets = new java.util.Hash
 
 	@Override
 	public boolean getPVP() {
-		return this.world.getGameRules().get(GameRules.PVP);
-		// return this.nms.pvpMode.toBooleanOrElseGet(() -> this.world.getGameRules().getValue(GameRules.PVP));
+		return world.isPvpAllowed();
 	}
 
 	@Override
@@ -918,7 +919,7 @@ private final Map<ChunkPos, Set<Plugin>> pluginChunkTickets = new java.util.Hash
 
 	@Override
 	public long getTime() {
-		return world.getGameTime();
+		return Math.floorMod(getFullTime(), (long) SharedConstants.TICKS_PER_GAME_DAY);
 	}
 
 	@Override
@@ -1482,6 +1483,7 @@ private final Map<ChunkPos, Set<Plugin>> pluginChunkTickets = new java.util.Hash
 
 	@Override
     public void setFullTime(long time) {
+        Preconditions.checkArgument(time >= 0L, "Clock time must be non-negative");
         if (this.world.dimensionType().defaultClock().isEmpty()) {
             throw new IllegalArgumentException("Cannot set time in world without world clock");
         }
@@ -1494,7 +1496,7 @@ private final Map<ChunkPos, Set<Plugin>> pluginChunkTickets = new java.util.Hash
         }
 
         // Updates the clock for all players
-        this.world.clockManager().setTotalTicks(this.world.dimensionType().defaultClock().get(), currentClockTime + event.getSkipAmount());
+        this.world.clockManager().setTotalTicks(this.world.dimensionType().defaultClock().get(), Math.max(0L, currentClockTime + event.getSkipAmount()));
     }
 	
 	/*
@@ -1538,9 +1540,16 @@ private final Map<ChunkPos, Set<Plugin>> pluginChunkTickets = new java.util.Hash
 	}
 
 	@Override
-	public boolean setGameRuleValue(String arg0, String arg1) {
-		// TODO Auto-generated method stub
-		return false;
+	public boolean setGameRuleValue(String name, String value) {
+		if (name == null || value == null) return false;
+		GameRule<?> rule = GameRule.getByName(name);
+		if (rule == null) return false;
+		return setSerializedRule(CraftGameRule.bukkitToMinecraft(rule), value);
+	}
+
+	private <T> boolean setSerializedRule(net.minecraft.world.level.gamerules.GameRule<T> rule, String value) {
+		if (!world.getGameRules().rules.has(rule)) return false;
+		return !CraftEventFactory.handleGameRuleSet(rule, rule.deserialize(value).getOrThrow(), world, null).cancelled();
 	}
 
 	@Override
@@ -1554,18 +1563,11 @@ private final Map<ChunkPos, Set<Plugin>> pluginChunkTickets = new java.util.Hash
 		// TODO Auto-generated method stub
 	}
 
-	// TODO: Is this unused in Paper, besides in CraftWorld?
 	public TriState pvpMode = TriState.NOT_SET;
 	
 	@Override
 	public void setPVP(boolean pvp) {
-		if (this.world.getGameRules().get(GameRules.PVP) != pvp) {
-			this.pvpMode = TriState.byBoolean(pvp);
-		}
-		
-		// nms.getServer()
-		
-		// nms.getServer().setPvpEnabled(pvp);
+		setGameRule(org.bukkit.GameRules.PVP, pvp);
 	}
 
 	@Override
@@ -2361,8 +2363,7 @@ return (T) ((EntityBridge) entity).getBukkitEntity();
 
 	@Override
 	public int getClearWeatherDuration() {
-		// TODO Auto-generated method stub
-		return 0;
+		return world.getWeatherData().getClearWeatherTime();
 	}
     @Override
     public Entity getEntity(UUID uuid) {
@@ -2386,15 +2387,9 @@ return (T) ((EntityBridge) entity).getBukkitEntity();
 	}
 	*/
 
-	/**
-	 * Removed 1.21.11?
-	 */
 	@Override
 	public MoonPhase getMoonPhase() {
-		
-		return MoonPhase.FIRST_QUARTER;
-		
-		// return MoonPhase.getPhase(nms.getLunarTime());
+		return MoonPhase.getPhase(Math.floorMod(Math.floorDiv(getFullTime(), SharedConstants.TICKS_PER_GAME_DAY), 8L));
 	}
 
 	@Override
@@ -2419,7 +2414,7 @@ return (T) ((EntityBridge) entity).getBukkitEntity();
 
 	@Override
 	public boolean isClearWeather() {
-		return !world.isRaining();
+		return !hasStorm() && !isThundering();
 	}
 
 	@Override
@@ -2509,8 +2504,7 @@ return (T) ((EntityBridge) entity).getBukkitEntity();
 
 	@Override
 	public double getCoordinateScale() {
-		// TODO Auto-generated method stub
-		return 0;
+		return world.dimensionType().coordinateScale();
 	}
 
 	@Override
@@ -2520,8 +2514,11 @@ return (T) ((EntityBridge) entity).getBukkitEntity();
 
 	@Override
 	public @NotNull Collection<Material> getInfiniburn() {
-		// TODO Auto-generated method stub
-		return null;
+		Set<Material> blocks = new HashSet<>();
+		for (var block : world.dimensionType().infiniburn()) {
+			blocks.add(CraftBlockType.minecraftToBukkit(block.value()));
+		}
+		return blocks;
 	}
 
 	@Override
@@ -2560,8 +2557,10 @@ return (T) ((EntityBridge) entity).getBukkitEntity();
 
 	@Override
 	public boolean isNatural() {
-		throw new UnsupportedOperationException("// TODO - snapshot");
-		// return this.nms.getDimension().natural();
+		var attributes = world.environmentAttributes();
+		return attributes.getDimensionValue(EnvironmentAttributes.NETHER_PORTAL_SPAWNS_PIGLINS)
+				&& attributes.getDimensionValue(EnvironmentAttributes.CREAKING_ACTIVE)
+				&& attributes.getDimensionValue(EnvironmentAttributes.EYEBLOSSOM_OPEN).toBoolean(true);
 	}
 
 	@Override
@@ -2708,25 +2707,23 @@ return (T) ((EntityBridge) entity).getBukkitEntity();
 
 	@Override
 	public boolean hasCeiling() {
-		// TODO Auto-generated method stub
-		return false;
+		return world.dimensionType().hasCeiling();
 	}
 
 	@Override
 	public boolean hasSkyLight() {
-		// TODO Auto-generated method stub
-		return false;
+		return world.dimensionType().hasSkyLight();
 	}
 
 	@Override
 	public boolean isBedWorks() {
-		return this.world.environmentAttributes().getDimensionValue(EnvironmentAttributes.BED_RULE).canSleep().test(this.world);
+		var bed = world.environmentAttributes().getDimensionValue(EnvironmentAttributes.BED_RULE);
+		return !bed.destroyOnUse() && bed.canSleep().test(world);
 	}
 
 	@Override
 	public boolean isRespawnAnchorWorks() {
-		// TODO Auto-generated method stub
-		return false;
+		return world.environmentAttributes().getDimensionValue(EnvironmentAttributes.RESPAWN_ANCHOR_WORKS);
 	}
 
 	@Override

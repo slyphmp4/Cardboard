@@ -21,6 +21,58 @@ import org.bukkit.plugin.Plugin;
 /** Shared public settings contracts with native behavior oracles on disposable worlds. */
 final class WorldSettingsProbes {
     static void verify(World world, Plugin plugin, BiConsumer<String, WorldRayTraceProbes.Checked> check) {
+        check.accept("world-day-clock-and-game-age", () -> {
+            long full = world.getFullTime(), age = world.getGameTime();
+            try {
+                world.setFullTime(49_234L);
+                require(world.getFullTime() == 49_234L && world.getTime() == 1_234L, "Wrong relative clock time");
+                world.setTime(1_000L);
+                require(world.getFullTime() == 73_000L && world.getTime() == 1_000L, "Day rollover failed");
+                require(world.getGameTime() == age, "Clock edit changed game age");
+                invalid(() -> world.setFullTime(-1L));
+            } finally { world.setFullTime(full); }
+        });
+        check.accept("world-weather-clear-duration-and-thunder", () -> {
+            boolean rain = world.hasStorm(), thunder = world.isThundering();
+            int clearTime = world.getClearWeatherDuration(), rainTime = world.getWeatherDuration();
+            int thunderTime = world.getThunderDuration();
+            try {
+                world.setStorm(false);
+                world.setThundering(false);
+                world.setClearWeatherDuration(127);
+                require(world.isClearWeather() && world.getClearWeatherDuration() == 127, "Clear time was lost");
+                world.setThundering(true);
+                require(!world.isClearWeather() && world.getClearWeatherDuration() == 0, "Thunder reported clear");
+            } finally {
+                world.setStorm(rain);
+                world.setThundering(thunder);
+                world.setWeatherDuration(rainTime);
+                world.setThunderDuration(thunderTime);
+                world.setClearWeatherDuration(clearTime);
+            }
+        });
+        check.accept("world-dimension-properties", () -> {
+            World nether = Bukkit.getWorlds().stream().filter(w -> w.getEnvironment() == World.Environment.NETHER)
+                    .findFirst().orElseThrow();
+            require(world.hasSkyLight() && !world.hasCeiling() && world.getCoordinateScale() == 1.0, "Overworld geometry");
+            require(!nether.hasSkyLight() && nether.hasCeiling() && nether.getCoordinateScale() == 8.0, "Nether geometry");
+            require(!world.isRespawnAnchorWorks() && nether.isRespawnAnchorWorks(), "Respawn anchor dimensions");
+            require(!nether.isBedWorks() && !nether.isNatural(), "Nether reported overworld settings");
+            require(world.getInfiniburn().contains(Material.NETHERRACK), "Missing infinite-burning blocks");
+        });
+        check.accept("world-pvp-rule-roundtrip-and-isolation", () -> {
+            World other = Bukkit.getWorlds().stream().filter(w -> !w.equals(world)).findFirst().orElseThrow();
+            boolean original = world.getPVP(), otherPvp = other.getPVP();
+            try {
+                world.setPVP(!original);
+                require(world.getPVP() != original && world.getGameRuleValue(org.bukkit.GameRules.PVP) != original,
+                        "PvP setter did not reach the world rule");
+                require(other.getPVP() == otherPvp, "World PvP setting leaked");
+                require(world.setGameRuleValue("pvp", Boolean.toString(original)) && world.getPVP() == original,
+                        "Serialized PvP rule failed");
+                require(!world.setGameRuleValue("cardboardMissingRule", "true"), "Unknown game rule accepted");
+            } finally { world.setPVP(original); }
+        });
         check.accept("world-simulation-distance-validation-and-isolation", () -> {
             var other = Bukkit.getWorlds().stream().filter(w -> !w.equals(world)).findFirst().orElseThrow();
             int previous = world.getSimulationDistance(), otherDistance = other.getSimulationDistance();
