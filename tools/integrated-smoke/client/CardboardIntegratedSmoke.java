@@ -271,6 +271,8 @@ public final class CardboardIntegratedSmoke implements ClientModInitializer {
             require(Bukkit.getPluginCommand("smokeworld") != null
                     && Bukkit.getPluginCommand("smokeworld").getPlugin() == plugin, "Stale command owner");
             plugin.getClass().getMethod("verifyLogin", UUID.class).invoke(plugin, owner);
+            require(!player.getWorld().canGenerateStructures() && !player.getWorld().hasBonusChest(),
+                    "WorldOptions(false, false) reported structures or a bonus chest");
             DedicatedLuckPermsSmoke.verifyWhitelistSettings(server);
             EntityEventSmoke.verifyServer(server.getPlayerList().getPlayer(owner), plugin);
             DragonBattleSmoke.verify(server.getPlayerList().getPlayer(owner));

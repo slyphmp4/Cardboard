@@ -21,6 +21,64 @@ import org.bukkit.plugin.Plugin;
 /** Shared public settings contracts with native behavior oracles on disposable worlds. */
 final class WorldSettingsProbes {
     static void verify(World world, Plugin plugin, BiConsumer<String, WorldRayTraceProbes.Checked> check) {
+        check.accept("world-simulation-distance-validation-and-isolation", () -> {
+            var other = Bukkit.getWorlds().stream().filter(w -> !w.equals(world)).findFirst().orElseThrow();
+            int previous = world.getSimulationDistance(), otherDistance = other.getSimulationDistance();
+            int view = world.getViewDistance(), serverDistance = Bukkit.getServer().getSimulationDistance();
+            try {
+                world.setSimulationDistance(5);
+                require(world.getSimulationDistance() == 5, "Simulation distance stayed at " + world.getSimulationDistance());
+                require(other.getSimulationDistance() == otherDistance && world.getViewDistance() == view
+                        && Bukkit.getServer().getSimulationDistance() == serverDistance, "Simulation setting leaked");
+                invalid(() -> world.setSimulationDistance(1));
+                invalid(() -> world.setSimulationDistance(33));
+                require(world.getSimulationDistance() == 5, "Invalid simulation distance was applied");
+                world.setSimulationDistance(2);
+                require(world.getSimulationDistance() == 2, "Minimum simulation distance was rejected");
+            } finally { world.setSimulationDistance(previous); }
+        });
+        check.accept("world-send-distance-reset-and-isolation", () -> {
+            var other = Bukkit.getWorlds().stream().filter(w -> !w.equals(world)).findFirst().orElseThrow();
+            int view = world.getViewDistance(), otherSend = other.getSendViewDistance();
+            try {
+                world.setViewDistance(6);
+                world.setSendViewDistance(3);
+                require(world.getSendViewDistance() == 3, "Send distance stayed at " + world.getSendViewDistance());
+                require(world.getViewDistance() == 6 && other.getSendViewDistance() == otherSend, "Send distance leaked");
+                invalid(() -> world.setSendViewDistance(1));
+                invalid(() -> world.setSendViewDistance(33));
+                world.setSendViewDistance(-1);
+                require(world.getSendViewDistance() == world.getViewDistance(), "Default send distance not restored");
+            } finally {
+                world.setSendViewDistance(-1);
+                world.setViewDistance(view);
+            }
+        });
+        check.accept("world-spawn-settings-and-legacy-aliases", () -> {
+            var other = Bukkit.getWorlds().stream().filter(w -> !w.equals(world)).findFirst().orElseThrow();
+            var monster = org.bukkit.entity.SpawnCategory.MONSTER;
+            var misc = org.bukkit.entity.SpawnCategory.MISC;
+            int otherLimit = other.getSpawnLimit(monster);
+            long otherPeriod = other.getTicksPerSpawns(monster), period = world.getTicksPerSpawns(monster);
+            try {
+                world.setSpawnLimit(monster, 23);
+                world.setTicksPerSpawns(monster, 13);
+                require(world.getMonsterSpawnLimit() == 23 && world.getTicksPerMonsterSpawns() == 13,
+                        "Expected 23/13, got " + world.getMonsterSpawnLimit() + "/" + world.getTicksPerMonsterSpawns());
+                world.setMonsterSpawnLimit(0);
+                world.setTicksPerMonsterSpawns(0);
+                require(world.getSpawnLimit(monster) == 0 && world.getTicksPerSpawns(monster) == 0, "Zero ignored");
+                require(other.getSpawnLimit(monster) == otherLimit && other.getTicksPerSpawns(monster) == otherPeriod,
+                        "Spawn settings leaked to another world");
+                invalid(() -> world.setSpawnLimit(misc, 1));
+                invalid(() -> world.getTicksPerSpawns(misc));
+            } finally {
+                world.setSpawnLimit(monster, -1);
+                world.setTicksPerSpawns(monster, Math.toIntExact(period));
+            }
+            require(world.getSpawnLimit(monster) == Bukkit.getServer().getSpawnLimit(monster), "Spawn cap reset failed");
+        });
+        check.accept("world-bonus-chest-disabled", () -> require(!world.hasBonusChest(), "Unexpected bonus chest"));
         check.accept("world-view-distance-aliases-validation-and-isolation", () -> {
             var other = Bukkit.getWorlds().stream().filter(w -> !w.equals(world)).findFirst().orElseThrow();
             int previous = world.getViewDistance(), otherDistance = other.getViewDistance(), serverDistance = Bukkit.getViewDistance();
