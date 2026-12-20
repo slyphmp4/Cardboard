@@ -27,6 +27,9 @@ final class ServerRestartFixture {
                     .filter(w -> w.getEnvironment() == org.bukkit.World.Environment.NETHER).findFirst().orElseThrow();
             var marker = nether.getBlockAt(4, 110, 4);
             var expected = org.bukkit.Material.LIME_GLAZED_TERRACOTTA;
+            var key = new org.bukkit.NamespacedKey(plugin, "unload_marker");
+            var type = org.bukkit.persistence.PersistentDataType.STRING;
+            var data = nether.getPersistentDataContainer();
             if (mode.equals("unload")) {
                 if (!Bukkit.getOnlinePlayers().isEmpty()) throw new AssertionError("Expected an empty test server");
                 class Cancel implements org.bukkit.event.Listener {
@@ -42,13 +45,16 @@ final class ServerRestartFixture {
                 } finally {
                     org.bukkit.event.HandlerList.unregisterAll(cancel);
                 }
+                data.set(key, type, "before");
+                nether.save(true);
                 nether.setAutoSave(false);
+                data.set(key, type, "after");
                 marker.setType(expected, false);
                 if (!Bukkit.unloadWorld(nether, true) || Bukkit.getWorld(nether.getName()) != null
                         || Bukkit.getWorld(nether.getUID()) != null || nether.isAutoSave())
                     throw new AssertionError("Explicit unload did not remove the world or preserve its save flag");
-            } else if (marker.getType() != expected) {
-                throw new AssertionError("Nether marker was lost on unload with save=true");
+            } else if (marker.getType() != expected || !"after".equals(data.get(key, type))) {
+                throw new AssertionError("Block or plugin data lost on Nether unload with save=true");
             }
             sender.sendMessage("SERVER_OPS_PASS " + mode);
             return true;

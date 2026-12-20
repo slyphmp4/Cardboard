@@ -33,6 +33,7 @@ CASES = {
     'raid-pdc-stable-container-and-independent-raids', 'raid-pdc-arrays-nested-copy-and-byte-contracts',
     'raid-pdc-native-nbt-codec-roundtrip', 'raid-pdc-old-empty-malformed-nbt-and-validation',
     'world-day-clock-and-game-age', 'world-weather-clear-duration-and-thunder',
+    'world-force-load-and-chunk-alias', 'world-computed-biome-and-fluid', 'world-persistent-data-isolation',
     'world-dimension-properties', 'world-pvp-rule-roundtrip-and-isolation',
     'world-simulation-distance-validation-and-isolation', 'world-send-distance-reset-and-isolation',
     'world-spawn-settings-and-legacy-aliases', 'world-bonus-chest-disabled', 'world-pvp-cancel-and-rewrite',

@@ -1453,8 +1453,9 @@ private final Map<ChunkPos, Set<Plugin>> pluginChunkTickets = new java.util.Hash
 	}
 
 	@Override
-	public void setChunkForceLoaded(int arg0, int arg1, boolean arg2) {
-		// TODO Auto-generated method stub
+	public void setChunkForceLoaded(int x, int z, boolean forced) {
+		Preconditions.checkState(world.getServer().isSameThread(), "Forced chunks must be changed on the server thread");
+		world.setChunkForced(x, z, forced);
 	}
 
 	@Override
@@ -2448,12 +2449,18 @@ return (T) ((EntityBridge) entity).getBukkitEntity();
 
 	@Override
 	public int getTickableTileEntityCount() {
-		return 0; // TODO: 1.17ify return nms.tickingBlockEntities.size();
+		return world.blockEntityTickers.size();
 	}
 
 	@Override
 	public int getTileEntityCount() {
-		return 0; // TODO: 1.17ify return nms.blockEntities.size();
+		int count = 0;
+		var holders = ((ChunkMapBridge) world.getChunkSource().chunkMap).getChunkHoldersBF();
+		for (ChunkHolder holder : holders.values()) {
+			LevelChunk chunk = holder.getTickingChunk();
+			if (chunk != null) count += chunk.blockEntities.size();
+		}
+		return count;
 	}
 
 	@Override
@@ -2807,12 +2814,6 @@ return (T) ((EntityBridge) entity).getBukkitEntity();
 	}
 
 	@Override
-	public @NotNull Biome getComputedBiome(int arg0, int arg1, int arg2) {
-		// TODO Auto-generated method stub
-		return null;
-	}
-	
-	@Override
 	public BiomeProvider vanillaBiomeProvider() {
 		ServerChunkCache serverCache = this.getHandle().getChunkSource();
 		net.minecraft.world.level.chunk.ChunkGenerator gen = serverCache.getGenerator();
@@ -2846,8 +2847,8 @@ return (T) ((EntityBridge) entity).getBukkitEntity();
 
 	@Override
 	public @NotNull PersistentDataContainer getPersistentDataContainer() {
-		// TODO Auto-generated method stub
-		return null;
+		return world.getChunkSource().getDataStorage()
+				.computeIfAbsent(io.papermc.paper.world.saveddata.PaperWorldPDC.TYPE).persistentData();
 	}
 
 	@Override
@@ -3236,8 +3237,7 @@ return (T) ((EntityBridge) entity).getBukkitEntity();
 
 	@Override
 	public @NotNull FluidData getFluidData(int x, int y, int z) {
-		// TODO Auto-generated method stub
-		return null;
+		return io.papermc.paper.block.fluid.PaperFluidData.createData(world.getFluidState(new BlockPos(x, y, z)));
 	}
 
 	@Override

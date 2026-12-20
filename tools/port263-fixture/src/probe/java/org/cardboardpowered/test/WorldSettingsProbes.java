@@ -54,6 +54,44 @@ final class WorldSettingsProbes {
                 world.setClearWeatherDuration(clearTime);
             }
         });
+        check.accept("world-force-load-and-chunk-alias", () -> {
+            var chunk = world.getSpawnLocation().getChunk();
+            int x = chunk.getX(), z = chunk.getZ();
+            boolean original = world.isChunkForceLoaded(x, z);
+            try {
+                world.setChunkForceLoaded(x, z, true);
+                require(chunk.isForceLoaded() && world.getForceLoadedChunks().stream()
+                        .anyMatch(c -> c.getX() == x && c.getZ() == z), "Force-load did not reach the native ticket set");
+                chunk.setForceLoaded(false);
+                require(!world.isChunkForceLoaded(x, z), "Chunk alias did not remove the forced ticket");
+            } finally { world.setChunkForceLoaded(x, z, original); }
+        });
+        check.accept("world-computed-biome-and-fluid", () -> {
+            var spawn = world.getSpawnLocation();
+            int x = spawn.getBlockX(), y = world.getMaxHeight() - 3, z = spawn.getBlockZ();
+            var block = world.getBlockAt(x, y, z);
+            var original = block.getBlockData();
+            try {
+                require(world.getComputedBiome(x, y, z) != null, "Computed biome missing");
+                block.setType(Material.WATER, false);
+                var water = world.getFluidData(x, y, z);
+                require(water.isSource() && water.getLevel() == 8, "Missing water source");
+                block.setType(Material.AIR, false);
+                require(world.getFluidData(x, y, z).getLevel() == 0, "Stale fluid");
+            } finally { block.setBlockData(original, false); }
+        });
+        check.accept("world-persistent-data-isolation", () -> {
+            var other = Bukkit.getWorlds().stream().filter(w -> !w.equals(world)).findFirst().orElseThrow();
+            var key = new org.bukkit.NamespacedKey(plugin, "world_probe");
+            var type = org.bukkit.persistence.PersistentDataType.STRING;
+            var data = world.getPersistentDataContainer();
+            require(!data.has(key) && !other.getPersistentDataContainer().has(key), "Previous data leaked");
+            try {
+                data.set(key, type, "overworld");
+                require("overworld".equals(world.getPersistentDataContainer().get(key, type))
+                        && !other.getPersistentDataContainer().has(key), "World data not isolated");
+            } finally { data.remove(key); }
+        });
         check.accept("world-dimension-properties", () -> {
             World nether = Bukkit.getWorlds().stream().filter(w -> w.getEnvironment() == World.Environment.NETHER)
                     .findFirst().orElseThrow();

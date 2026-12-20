@@ -25,6 +25,7 @@ final class WorldSettingsSmoke {
         previous = world.getViewDistance();
         previousSimulation = world.getSimulationDistance();
         verifySpawnFilter(owner);
+        verifyBlockEntityCounts(owner);
         retainForGuest = lan;
         validated = false;
         cleanup = null;
@@ -94,6 +95,26 @@ final class WorldSettingsSmoke {
         world.setSendViewDistance(-1);
         world.setViewDistance(previous);
         world.setSimulationDistance(previousSimulation);
+    }
+
+    private static void verifyBlockEntityCounts(ServerPlayer owner) {
+        var level = owner.level();
+        var map = (org.cardboardpowered.bridge.server.level.ChunkMapBridge) level.getChunkSource().chunkMap;
+        var active = map.getChunkHoldersBF().values().stream()
+                .map(net.minecraft.server.level.ChunkHolder::getTickingChunk)
+                .filter(java.util.Objects::nonNull).toList();
+        var pos = new net.minecraft.core.BlockPos(owner.getBlockX(), level.getMaxY() - 3, owner.getBlockZ());
+        var before = level.getBlockState(pos);
+        require(before.isAir(), "Counter probe requires free space");
+        try {
+            level.setBlock(pos, net.minecraft.world.level.block.Blocks.FURNACE.defaultBlockState(), 2);
+            int total = active.stream().mapToInt(chunk -> chunk.blockEntities.size()).sum();
+            require(world.getTileEntityCount() == total && world.getTickableTileEntityCount() == level.blockEntityTickers.size(),
+                    "Block entity counts differ from live native counters");
+            System.out.println("WORLD_BLOCK_ENTITY_COUNT_PASS total=" + total + " tickers=" + level.blockEntityTickers.size());
+        } finally {
+            level.setBlock(pos, before, 2);
+        }
     }
 
     private static void verifySpawnFilter(ServerPlayer owner) {

@@ -975,3 +975,5 @@ accessible field net/minecraft/world/level/NaturalSpawner MAGIC_NUMBER I
 
 accessible method net/minecraft/world/level/levelgen/structure/templatesystem/StructureTemplate <init> ()V
 accessible method net/minecraft/world/level/levelgen/structure/templatesystem/StructureTemplate fillFromWorld (Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Vec3i;ZLjava/util/List;)V
+# Read the active block entity tickers without walking or loading chunks.
+accessible field net/minecraft/world/level/Level blockEntityTickers Ljava/util/List;
