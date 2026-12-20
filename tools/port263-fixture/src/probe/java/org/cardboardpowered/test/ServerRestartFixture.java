@@ -22,6 +22,37 @@ final class ServerRestartFixture {
         if (args.length != 2 || !args[0].equals("serverops")) return false;
         if (!enabled()) throw new IllegalStateException("Restart fixture flag is absent");
         String mode = args[1];
+        if (mode.equals("unload") || mode.equals("verify-unload")) {
+            var nether = Bukkit.getWorlds().stream()
+                    .filter(w -> w.getEnvironment() == org.bukkit.World.Environment.NETHER).findFirst().orElseThrow();
+            var marker = nether.getBlockAt(4, 110, 4);
+            var expected = org.bukkit.Material.LIME_GLAZED_TERRACOTTA;
+            if (mode.equals("unload")) {
+                if (!Bukkit.getOnlinePlayers().isEmpty()) throw new AssertionError("Expected an empty test server");
+                class Cancel implements org.bukkit.event.Listener {
+                    @org.bukkit.event.EventHandler public void unload(org.bukkit.event.world.WorldUnloadEvent event) {
+                        if (event.getWorld() == nether) event.setCancelled(true);
+                    }
+                }
+                var cancel = new Cancel();
+                Bukkit.getPluginManager().registerEvents(cancel, plugin);
+                try {
+                    if (Bukkit.unloadWorld(nether, true) || Bukkit.getWorld(nether.getName()) != nether)
+                        throw new AssertionError("Cancelled unload removed the Nether");
+                } finally {
+                    org.bukkit.event.HandlerList.unregisterAll(cancel);
+                }
+                nether.setAutoSave(false);
+                marker.setType(expected, false);
+                if (!Bukkit.unloadWorld(nether, true) || Bukkit.getWorld(nether.getName()) != null
+                        || Bukkit.getWorld(nether.getUID()) != null || nether.isAutoSave())
+                    throw new AssertionError("Explicit unload did not remove the world or preserve its save flag");
+            } else if (marker.getType() != expected) {
+                throw new AssertionError("Nether marker was lost on unload with save=true");
+            }
+            sender.sendMessage("SERVER_OPS_PASS " + mode);
+            return true;
+        }
         if (!java.util.Set.of("api", "spigot", "command").contains(mode)) throw new IllegalArgumentException(mode);
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             Runnable request = () -> {

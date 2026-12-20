@@ -54,6 +54,18 @@ final class WinterPvPSmoke {
         try {
             guest.setGameMode(GameMode.SURVIVAL);
             verifyPotion(plugin, guest);
+            var world = guest.getWorld();
+            boolean original = world.getPVP();
+            try {
+                var attacker = ((CraftPlayer) owner).getHandle();
+                world.setPVP(false);
+                if (guest.getHandle().canHarmPlayer(attacker)) throw new AssertionError("Native PvP gate stayed open");
+                world.setPVP(true);
+                if (!guest.getHandle().canHarmPlayer(attacker)) throw new AssertionError("Native PvP gate stayed closed");
+            } finally {
+                world.setPVP(original);
+            }
+            System.out.println("WINTER_WORLD_PVP_GATE_PASS");
             guest.setNoDamageTicks(0);
             if (!owner.equals(ball.getShooter()) || !ball.isValid()) throw new AssertionError("Missing player shooter");
             Bukkit.getPluginManager().registerEvents(gate, plugin);

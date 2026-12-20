@@ -1,1 +1,1 @@
-org/bukkit/craftbukkit/CraftWorld org/cardboardpowered/impl/world/CraftWorld
+# CraftWorld has a real Bukkit wrapper. Its binary name must be preserved in method descriptors.

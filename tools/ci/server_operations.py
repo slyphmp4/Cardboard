@@ -61,6 +61,8 @@ def one(mode, java):
         if first != original.pid:
             raise AssertionError('Fixture did not identify the actual first JVM')
         h.probe(directory, rcon, 'persist')
+        if mode == 'api' and 'SERVER_OPS_PASS unload' not in rcon.command('port263audit serverops unload'):
+            raise AssertionError('Explicit Nether unload with save failed')
         reply = rcon.command('port263audit serverops ' + mode)
         if 'SERVER_OPS_RESTART_ARMED' not in reply:
             raise AssertionError(reply)
@@ -107,6 +109,10 @@ def one(mode, java):
             if (directory / 'unintended-launch').exists():
                 raise AssertionError('A startup argument was executed as shell code')
             h.probe(directory, rcon, 'verify-persist')
+            if mode == 'api':
+                if 'SERVER_OPS_PASS verify-unload' not in rcon.command('port263audit serverops verify-unload'):
+                    raise AssertionError('Missing Nether block after explicit unload and process restart')
+                print('WORLD_UNLOAD_SAVE_RESTART_PASS', flush=True)
             rcon.command('stop')
             wait_for(lambda: (directory / 'child-exit.txt').exists(), 60, 'Restarted JVM did not stop normally')
             if (directory / 'child-exit.txt').read_text().strip() != '0':

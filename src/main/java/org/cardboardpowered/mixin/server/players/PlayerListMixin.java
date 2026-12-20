@@ -113,8 +113,9 @@ public abstract class PlayerListMixin implements PlayerListBridge {
     /** Login, respawn and dimension transfers must use the destination world's radius. */
     @Inject(method = "sendLevelInfo", at = @At("TAIL"))
     private void cardboard$syncWorldViewDistance(ServerPlayer player, ServerLevel level, CallbackInfo ci) {
-        int distance = ((LevelBridge) level).cardboard$getWorld().getViewDistance();
-        player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetChunkCacheRadiusPacket(distance));
+        var world = ((LevelBridge) level).cardboard$getWorld();
+        player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetChunkCacheRadiusPacket(world.getSendViewDistance()));
+        player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetSimulationDistancePacket(world.getSimulationDistance()));
     }
 
 
