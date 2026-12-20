@@ -187,11 +187,36 @@ jobs:
           fi
 
           assets=("$expected_jar")
-          sha256sum "${assets[@]}" > build/libs/SHA256SUMS.txt
+          (cd build/libs && sha256sum "${expected_jar##*/}") > build/libs/SHA256SUMS.txt
 
+          release_options=()
+          if [[ "$TAG" == *-* ]]; then
+            release_options+=(--prerelease)
+          elif [[ "$TAG" == v26.2.* ]]; then
+            # Keep the newer Minecraft line as the repository default download.
+            release_options+=(--latest=false)
+          fi
+          notes_file="docs/releases/${TAG#v}.md"
+          if [[ -f "$notes_file" ]]; then
+            release_options+=(--notes-file "$notes_file")
+          else
+            release_options+=(--generate-notes)
+          fi
           gh release create "$TAG" \
+            "${release_options[@]}" \
             "${assets[@]}" \
             build/libs/SHA256SUMS.txt \
             --target "$GITHUB_SHA" \
-            --title "$TITLE" \
-            --generate-notes
+            --title "$TITLE"
+
+      - name: Verify published JAR and checksums
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          jar="Cardboard-${TAG#v}.jar"
+          gh release download "$TAG" --dir build/published --pattern "$jar" --pattern SHA256SUMS.txt
+          (cd build/published && sha256sum --check SHA256SUMS.txt)
+          cmp "build/libs/$jar" "build/published/$jar"

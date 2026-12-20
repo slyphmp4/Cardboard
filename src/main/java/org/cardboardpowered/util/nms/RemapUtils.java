@@ -97,8 +97,6 @@ public class RemapUtils implements IRemapUtils {
 			e1.printStackTrace();
 		}
 
-        jarMapping.classes.put("org/bukkit/craftbukkit/CraftWorld", "org/cardboardpowered/impl/world/CraftWorld");
-
         JointProvider provider = new JointProvider();
         provider.add(inheritanceMap);
         provider.add(new ClassLoaderProvider(ClassLoader.getSystemClassLoader()));
