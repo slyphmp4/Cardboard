@@ -271,6 +271,11 @@ public final class CardboardIntegratedSmoke implements ClientModInitializer {
             require(Bukkit.getPluginCommand("smokeworld") != null
                     && Bukkit.getPluginCommand("smokeworld").getPlugin() == plugin, "Stale command owner");
             plugin.getClass().getMethod("verifyLogin", UUID.class).invoke(plugin, owner);
+            require(!player.getWorld().canGenerateStructures() && !player.getWorld().hasBonusChest(),
+                    "WorldOptions(false, false) reported structures or a bonus chest");
+            var phase = server.overworld().environmentAttributes().getDimensionValue(
+                    net.minecraft.world.attribute.EnvironmentAttributes.MOON_PHASE);
+            require(player.getWorld().getMoonPhase().ordinal() == phase.ordinal(), "Moon phase differs from native environment");
             DedicatedLuckPermsSmoke.verifyWhitelistSettings(server);
             EntityEventSmoke.verifyServer(server.getPlayerList().getPlayer(owner), plugin);
             DragonBattleSmoke.verify(server.getPlayerList().getPlayer(owner));

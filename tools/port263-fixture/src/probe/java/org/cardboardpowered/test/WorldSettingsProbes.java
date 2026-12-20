@@ -21,6 +21,148 @@ import org.bukkit.plugin.Plugin;
 /** Shared public settings contracts with native behavior oracles on disposable worlds. */
 final class WorldSettingsProbes {
     static void verify(World world, Plugin plugin, BiConsumer<String, WorldRayTraceProbes.Checked> check) {
+        check.accept("world-day-clock-and-game-age", () -> {
+            long full = world.getFullTime(), age = world.getGameTime();
+            try {
+                world.setFullTime(49_234L);
+                require(world.getFullTime() == 49_234L && world.getTime() == 1_234L, "Wrong relative clock time");
+                world.setTime(1_000L);
+                require(world.getFullTime() == 73_000L && world.getTime() == 1_000L, "Day rollover failed");
+                require(world.getGameTime() == age, "Clock edit changed game age");
+                var clock = world.getDefaultClock();
+                require(clock != null && world.getFullTime(clock) == world.getFullTime(), "Default clock mismatch");
+                invalid(() -> world.setFullTime(-1L));
+                require(world.getFullTime() == 73_000L, "Negative time changed the clock");
+            } finally { world.setFullTime(full); }
+        });
+        check.accept("world-weather-clear-duration-and-thunder", () -> {
+            boolean rain = world.hasStorm(), thunder = world.isThundering();
+            int clearTime = world.getClearWeatherDuration(), rainTime = world.getWeatherDuration();
+            int thunderTime = world.getThunderDuration();
+            try {
+                world.setStorm(false);
+                world.setThundering(false);
+                world.setClearWeatherDuration(127);
+                require(world.isClearWeather() && world.getClearWeatherDuration() == 127, "Clear time was lost");
+                world.setThundering(true);
+                require(!world.isClearWeather() && world.getClearWeatherDuration() == 0, "Thunder reported clear");
+            } finally {
+                world.setStorm(rain);
+                world.setThundering(thunder);
+                world.setWeatherDuration(rainTime);
+                world.setThunderDuration(thunderTime);
+                world.setClearWeatherDuration(clearTime);
+            }
+        });
+        check.accept("world-dimension-properties", () -> {
+            World nether = Bukkit.getWorlds().stream().filter(w -> w.getEnvironment() == World.Environment.NETHER)
+                    .findFirst().orElseThrow();
+            require(world.hasSkyLight() && !world.hasCeiling() && world.getCoordinateScale() == 1.0, "Overworld geometry");
+            require(!nether.hasSkyLight() && nether.hasCeiling() && nether.getCoordinateScale() == 8.0, "Nether geometry");
+            require(!world.isRespawnAnchorWorks() && nether.isRespawnAnchorWorks(), "Respawn anchor dimensions");
+            require(!nether.isBedWorks() && !nether.isNatural(), "Nether reported overworld settings");
+            require(world.getInfiniburn().contains(Material.NETHERRACK), "Missing infinite-burning blocks");
+        });
+        check.accept("world-pvp-rule-roundtrip-and-isolation", () -> {
+            World other = Bukkit.getWorlds().stream().filter(w -> !w.equals(world)).findFirst().orElseThrow();
+            boolean original = world.getPVP(), otherPvp = other.getPVP();
+            try {
+                world.setPVP(!original);
+                require(world.getPVP() != original && world.getGameRuleValue(org.bukkit.GameRules.PVP) != original,
+                        "PvP setter did not reach the world rule");
+                require(other.getPVP() == otherPvp, "World PvP setting leaked");
+                require(world.setGameRuleValue("pvp", Boolean.toString(original)) && world.getPVP() == original,
+                        "Serialized PvP rule failed");
+                require(!world.setGameRuleValue("cardboardMissingRule", "true"), "Unknown game rule accepted");
+            } finally { world.setPVP(original); }
+        });
+        check.accept("world-pvp-cancel-and-rewrite", () -> {
+            boolean original = world.getPVP();
+            class RuleListener implements Listener {
+                int calls;
+                @EventHandler public void onChange(io.papermc.paper.event.world.PaperWorldGameRuleChangeEvent event) {
+                    if (event.getWorld() != world) return;
+                    if (++calls == 1) event.setCancelled(true);
+                    else event.setValue(Boolean.toString(original));
+                }
+            }
+            var listener = new RuleListener();
+            Bukkit.getPluginManager().registerEvents(listener, plugin);
+            try {
+                world.setPVP(!original);
+                require(listener.calls == 1 && world.getPVP() == original, "Cancelled PvP change was lost");
+                require(world.setGameRuleValue("pvp", Boolean.toString(!original))
+                        && listener.calls == 2 && world.getPVP() == original, "PvP rewrite was lost");
+            } finally {
+                HandlerList.unregisterAll(listener);
+                world.setPVP(original);
+            }
+        });
+        check.accept("world-simulation-distance-validation-and-isolation", () -> {
+            var other = Bukkit.getWorlds().stream().filter(w -> !w.equals(world)).findFirst().orElseThrow();
+            int previous = world.getSimulationDistance(), otherDistance = other.getSimulationDistance();
+            int view = world.getViewDistance(), serverDistance = Bukkit.getServer().getSimulationDistance();
+            try {
+                // The Paper reference bounds the effective simulation distance by the loaded area.
+                world.setViewDistance(7);
+                world.setSimulationDistance(5);
+                require(world.getSimulationDistance() == 5, "Simulation distance stayed at " + world.getSimulationDistance());
+                require(other.getSimulationDistance() == otherDistance && world.getViewDistance() == 7
+                        && Bukkit.getServer().getSimulationDistance() == serverDistance, "Simulation setting leaked");
+                invalid(() -> world.setSimulationDistance(-2));
+                invalid(() -> world.setSimulationDistance(33));
+                require(world.getSimulationDistance() == 5, "Invalid simulation distance was applied");
+                world.setSimulationDistance(2);
+                require(world.getSimulationDistance() == 2, "Minimum simulation distance was rejected");
+            } finally {
+                world.setViewDistance(view);
+                world.setSimulationDistance(previous);
+            }
+        });
+        check.accept("world-send-distance-reset-and-isolation", () -> {
+            var other = Bukkit.getWorlds().stream().filter(w -> !w.equals(world)).findFirst().orElseThrow();
+            int view = world.getViewDistance(), otherSend = other.getSendViewDistance();
+            try {
+                world.setViewDistance(6);
+                world.setSendViewDistance(3);
+                require(world.getSendViewDistance() == 3, "Send distance stayed at " + world.getSendViewDistance());
+                require(world.getViewDistance() == 6 && other.getSendViewDistance() == otherSend, "Send distance leaked");
+                invalid(() -> world.setSendViewDistance(-2));
+                invalid(() -> world.setSendViewDistance(33));
+                world.setSendViewDistance(9);
+                require(world.getSendViewDistance() == 6, "Sent radius exceeded view distance");
+                world.setSendViewDistance(-1);
+                require(world.getSendViewDistance() == world.getViewDistance(), "Default send distance not restored");
+            } finally {
+                world.setSendViewDistance(-1);
+                world.setViewDistance(view);
+            }
+        });
+        check.accept("world-spawn-settings-and-legacy-aliases", () -> {
+            var other = Bukkit.getWorlds().stream().filter(w -> !w.equals(world)).findFirst().orElseThrow();
+            var monster = org.bukkit.entity.SpawnCategory.MONSTER;
+            var misc = org.bukkit.entity.SpawnCategory.MISC;
+            int otherLimit = other.getSpawnLimit(monster);
+            long otherPeriod = other.getTicksPerSpawns(monster), period = world.getTicksPerSpawns(monster);
+            try {
+                world.setSpawnLimit(monster, 23);
+                world.setTicksPerSpawns(monster, 13);
+                require(world.getMonsterSpawnLimit() == 23 && world.getTicksPerMonsterSpawns() == 13,
+                        "Expected 23/13, got " + world.getMonsterSpawnLimit() + "/" + world.getTicksPerMonsterSpawns());
+                world.setMonsterSpawnLimit(0);
+                world.setTicksPerMonsterSpawns(0);
+                require(world.getSpawnLimit(monster) == 0 && world.getTicksPerSpawns(monster) == 0, "Zero ignored");
+                require(other.getSpawnLimit(monster) == otherLimit && other.getTicksPerSpawns(monster) == otherPeriod,
+                        "Spawn settings leaked to another world");
+                invalid(() -> world.setSpawnLimit(misc, 1));
+                invalid(() -> world.getTicksPerSpawns(misc));
+            } finally {
+                world.setSpawnLimit(monster, -1);
+                world.setTicksPerSpawns(monster, Math.toIntExact(period));
+            }
+            require(world.getSpawnLimit(monster) == Bukkit.getServer().getSpawnLimit(monster), "Spawn cap reset failed");
+        });
+        check.accept("world-bonus-chest-disabled", () -> require(!world.hasBonusChest(), "Unexpected bonus chest"));
         check.accept("world-view-distance-aliases-validation-and-isolation", () -> {
             var other = Bukkit.getWorlds().stream().filter(w -> !w.equals(world)).findFirst().orElseThrow();
             int previous = world.getViewDistance(), otherDistance = other.getViewDistance(), serverDistance = Bukkit.getViewDistance();
@@ -121,6 +263,22 @@ final class WorldSettingsProbes {
     }
 
     static void verifyNative(World world, BiConsumer<String, WorldRayTraceProbes.Checked> check) {
+        check.accept("world-simulation-native-distance-manager", () -> {
+            int previous = world.getSimulationDistance();
+            try {
+                var level = world.getClass().getMethod("getHandle").invoke(world);
+                var cache = level.getClass().getMethod("getChunkSource").invoke(level);
+                var manager = Class.forName("net.minecraft.server.level.ServerChunkCache").getDeclaredField("distanceManager");
+                manager.setAccessible(true);
+                var distance = Class.forName("net.minecraft.server.level.DistanceManager").getDeclaredField("simulationDistance");
+                distance.setAccessible(true);
+                require(previous == distance.getInt(manager.get(cache)), "Wrong initial native simulation distance");
+                world.setSimulationDistance(4);
+                require(distance.getInt(manager.get(cache)) == 4, "Simulation setting missed the native distance manager");
+                invalid(() -> world.setSimulationDistance(1));
+                invalid(() -> world.setSendViewDistance(1));
+            } finally { world.setSimulationDistance(previous); }
+        });
         check.accept("world-view-distance-native-tracker-oracle", () -> {
             int previous = world.getViewDistance();
             try {
