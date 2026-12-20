@@ -7,7 +7,6 @@ on:
   push:
     branches:
       - ver/26.2
-      - fix/26.2-world-runtime
   workflow_dispatch:
 
 permissions:
