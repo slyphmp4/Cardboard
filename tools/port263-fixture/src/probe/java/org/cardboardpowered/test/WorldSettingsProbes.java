@@ -80,7 +80,7 @@ final class WorldSettingsProbes {
             boolean original = world.getPVP();
             class RuleListener implements Listener {
                 int calls;
-                @EventHandler public void onChange(io.papermc.paper.event.world.PaperWorldGameRuleChangeEvent event) {
+                @EventHandler public void onChange(io.papermc.paper.event.world.WorldGameRuleChangeEvent event) {
                     if (event.getWorld() != world) return;
                     if (++calls == 1) event.setCancelled(true);
                     else event.setValue(Boolean.toString(original));
