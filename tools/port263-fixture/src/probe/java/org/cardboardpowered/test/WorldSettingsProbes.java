@@ -29,7 +29,8 @@ final class WorldSettingsProbes {
                 world.setTime(1_000L);
                 require(world.getFullTime() == 73_000L && world.getTime() == 1_000L, "Day rollover failed");
                 require(world.getGameTime() == age, "Clock edit changed game age");
-                invalid(() -> world.setFullTime(-1L));
+                world.setFullTime(-1L);
+                require(world.getTime() == Math.floorMod(world.getFullTime(), 24_000L), "Negative time was not normalized");
             } finally { world.setFullTime(full); }
         });
         check.accept("world-weather-clear-duration-and-thunder", () -> {
