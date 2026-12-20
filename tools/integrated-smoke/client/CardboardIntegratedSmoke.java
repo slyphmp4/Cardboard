@@ -179,6 +179,38 @@ public final class CardboardIntegratedSmoke implements ClientModInitializer {
                 WorldPresets::createNormalWorldDimensions, new TitleScreen());
     }
 
+    private static void verifyWorldSettings(org.bukkit.World world, MinecraftServer server) {
+        var category = org.bukkit.entity.SpawnCategory.MONSTER;
+        var end = ((org.cardboardpowered.bridge.world.level.LevelBridge)
+                server.getLevel(net.minecraft.world.level.Level.END)).cardboard$getWorld();
+        require(!world.canGenerateStructures(), "Disabled structures reported enabled");
+        require(world.getEnderDragonBattle() == null && end.getEnderDragonBattle() != null, "Wrong fight world");
+        require(!world.isChunkGenerated(12345, -12345) && !world.isChunkLoaded(12345, -12345),
+                "Missing chunk reported generated or loaded by query");
+        int view = world.getViewDistance(), simulation = world.getSimulationDistance();
+        int other = end.getSpawnLimit(category);
+        try {
+            world.setViewDistance(view == 3 ? 4 : 3);
+            world.setSimulationDistance(simulation == 5 ? 6 : 5);
+            require(world.getViewDistance() == (view == 3 ? 4 : 3)
+                    && world.getSimulationDistance() == (simulation == 5 ? 6 : 5), "World distance ignored");
+            world.setSpawnLimit(category, 23);
+            world.setTicksPerSpawns(category, 13);
+            require(world.getMonsterSpawnLimit() == 23 && world.getTicksPerMonsterSpawns() == 13,
+                    "Legacy monster API disagrees");
+            require(end.getSpawnLimit(category) == other, "Spawn limit leaked across dimensions");
+        } finally {
+            world.setViewDistance(view);
+            world.setSimulationDistance(simulation);
+            world.setMonsterSpawnLimit(-1);
+            world.setTicksPerMonsterSpawns(-1);
+        }
+        require(world.getSpawnLimit(category) == Bukkit.getServer().getSpawnLimit(category)
+                && world.getTicksPerSpawns(category) == Bukkit.getServer().getTicksPerSpawns(category),
+                "Spawn defaults not restored");
+        System.out.println("WORLD_SETTINGS_PASS");
+    }
+
     private void verifyServer(MinecraftServer server, UUID owner) {
         try {
             require(Bukkit.getServer() != null, "Bukkit was not initialized");
@@ -197,6 +229,8 @@ public final class CardboardIntegratedSmoke implements ClientModInitializer {
             require(Bukkit.getPluginCommand("smokeworld") != null
                     && Bukkit.getPluginCommand("smokeworld").getPlugin() == plugin, "Stale command owner");
             plugin.getClass().getMethod("verifyLogin", UUID.class).invoke(plugin, owner);
+            verifyWorldSettings(player.getWorld(), server);
+            DragonBattleSmoke.verify(server.getPlayerList().getPlayer(owner));
             EntityEventSmoke.verifyServer(server.getPlayerList().getPlayer(owner), plugin);
             require(player.hasPermission("cardboard.smoke.fabric"), "Fabric permission grant was lost");
             require(!player.hasPermission("cardboard.smoke.denied"), "Fabric denial was lost");

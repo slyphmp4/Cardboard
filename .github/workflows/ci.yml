@@ -157,6 +157,38 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  world-runtime:
+    name: Fresh chunks, saved world restart and stability workload
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out Cardboard
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Set up Temurin JDK 25
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
+        with:
+          cache-provider: basic
+
+      - name: Verify the disposable three-dimension chunk pool
+        run: bash tools/ci/world-runtime.sh
+      - name: Upload workload logs
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: world-runtime-${{ github.run_id }}-${{ github.run_attempt }}
+          path: world-runtime-*.log
+
   nightcore-compatibility:
     name: NightCore 2.16.4 + ExcellentEnchants 5.4.3 smoke
     runs-on: ubuntu-24.04

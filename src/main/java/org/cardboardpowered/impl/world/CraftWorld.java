@@ -186,6 +186,13 @@ public class CraftWorld extends CraftRegionAccessor implements World {
 	private final MetadataStoreBase<Block> blockMetadata = MetadataStoreImpl.newBlockMetadataStore(this);
 
 	private ServerLevel world;
+	private final java.util.EnumMap<SpawnCategory, Integer> spawnLimits = new java.util.EnumMap<>(SpawnCategory.class);
+	private final java.util.EnumMap<SpawnCategory, Integer> spawnIntervals = new java.util.EnumMap<>(SpawnCategory.class);
+
+	private static void checkSpawnCategory(SpawnCategory category) {
+		Preconditions.checkArgument(org.bukkit.craftbukkit.util.CraftSpawnCategory.isValidForLimits(category),
+				"Unsupported spawn category: %s", category);
+	}
 	private String name;
 	private WorldBorder worldBorder;
 private final Map<ChunkPos, Set<Plugin>> pluginChunkTickets = new java.util.HashMap<>();
@@ -282,11 +289,7 @@ private final Map<ChunkPos, Set<Plugin>> pluginChunkTickets = new java.util.Hash
 	}
 	@Override
 	public boolean canGenerateStructures() {
-		return true; // TODO
-		/*
-		return world.getLevelData() instanceof PrimaryLevelData prop
-				&& prop.worldGenOptions().generateStructures();
-				*/
+		return world.getServer().getWorldGenSettings().options().generateStructures();
 	}
 
 	@Override
@@ -509,14 +512,12 @@ private final Map<ChunkPos, Set<Plugin>> pluginChunkTickets = new java.util.Hash
 
 	@Override
 	public int getAmbientSpawnLimit() {
-		// TODO Auto-generated method stub
-		return 0;
+		return getSpawnLimit(SpawnCategory.AMBIENT);
 	}
 
 	@Override
 	public int getAnimalSpawnLimit() {
-		// TODO Auto-generated method stub
-		return 0;
+		return getSpawnLimit(SpawnCategory.ANIMAL);
 	}
 
 	@Override
@@ -578,8 +579,8 @@ private final Map<ChunkPos, Set<Plugin>> pluginChunkTickets = new java.util.Hash
 
 	@Override
 	public DragonBattle getEnderDragonBattle() {
-		// TODO Auto-generated method stub
-		return null;
+		var fight = world.getDragonFight();
+		return fight == null ? null : new org.bukkit.craftbukkit.boss.CraftDragonBattle(fight);
 	}
 
 	@Override
@@ -900,8 +901,7 @@ private final Map<ChunkPos, Set<Plugin>> pluginChunkTickets = new java.util.Hash
 
 	@Override
 	public int getMonsterSpawnLimit() {
-		// TODO Auto-generated method stub
-		return 0;
+		return getSpawnLimit(SpawnCategory.MONSTER);
 	}
 
 	@Override
@@ -1035,26 +1035,22 @@ private final Map<ChunkPos, Set<Plugin>> pluginChunkTickets = new java.util.Hash
 
 	@Override
 	public long getTicksPerAmbientSpawns() {
-		// TODO Auto-generated method stub
-		return 0;
+		return getTicksPerSpawns(SpawnCategory.AMBIENT);
 	}
 
 	@Override
 	public long getTicksPerAnimalSpawns() {
-		// TODO Auto-generated method stub
-		return 0;
+		return getTicksPerSpawns(SpawnCategory.ANIMAL);
 	}
 
 	@Override
 	public long getTicksPerMonsterSpawns() {
-		// TODO Auto-generated method stub
-		return 0;
+		return getTicksPerSpawns(SpawnCategory.MONSTER);
 	}
 
 	@Override
 	public long getTicksPerWaterSpawns() {
-		// TODO Auto-generated method stub
-		return 0;
+		return getTicksPerSpawns(SpawnCategory.WATER_ANIMAL);
 	}
 
 	@Override
@@ -1076,8 +1072,7 @@ private final Map<ChunkPos, Set<Plugin>> pluginChunkTickets = new java.util.Hash
 
 	@Override
 	public int getWaterAnimalSpawnLimit() {
-		// TODO Auto-generated method stub
-		return 0;
+		return getSpawnLimit(SpawnCategory.WATER_ANIMAL);
 	}
 
 	@Override
@@ -1121,11 +1116,19 @@ private final Map<ChunkPos, Set<Plugin>> pluginChunkTickets = new java.util.Hash
 
 	@Override
 	public boolean isChunkGenerated(int x, int z) {
-		try {
-			return isChunkLoaded(x, z) || world.getChunkSource().chunkMap.read(new ChunkPos(x, z)) != null;
-		} catch(Exception ex) {
-			throw new RuntimeException(ex);
+		if (!world.getServer().isSameThread()) {
+		    return java.util.concurrent.CompletableFuture.supplyAsync(
+		            () -> isChunkGenerated(x, z), world.getServer()).join();
 		}
+		if (isChunkLoaded(x, z)) return true;
+		var map = world.getChunkSource().chunkMap;
+		var holder = ((ChunkMapBridge) (Object) map).getUpdatingChunkHoldersBF().get(ChunkPos.pack(x, z));
+		var chunk = holder == null ? null : holder.getLatestChunk();
+		if (chunk != null) return chunk.getPersistedStatus() == ChunkStatus.FULL;
+		// The future exists even when the region has no entry. Do not request a ticket.
+		return map.read(new ChunkPos(x, z)).join()
+		        .map(tag -> net.minecraft.world.level.chunk.storage.SerializableChunkData.getChunkStatusFromTag(tag) == ChunkStatus.FULL)
+		        .orElse(false);
 	}
 
 	@Override
@@ -1550,12 +1553,12 @@ private final Map<ChunkPos, Set<Plugin>> pluginChunkTickets = new java.util.Hash
 
 	@Override
 	public void setAmbientSpawnLimit(int arg0) {
-		// TODO Auto-generated method stub
+		setSpawnLimit(SpawnCategory.AMBIENT, arg0);
 	}
 
 	@Override
 	public void setAnimalSpawnLimit(int arg0) {
-		// TODO Auto-generated method stub
+		setSpawnLimit(SpawnCategory.ANIMAL, arg0);
 	}
 
 	@Override
@@ -1683,7 +1686,7 @@ private final Map<ChunkPos, Set<Plugin>> pluginChunkTickets = new java.util.Hash
 
 	@Override
 	public void setMonsterSpawnLimit(int arg0) {
-		// TODO Auto-generated method stub
+		setSpawnLimit(SpawnCategory.MONSTER, arg0);
 	}
 
 	// TODO: Is this unused in Paper, besides in CraftWorld?
@@ -1759,22 +1762,22 @@ private final Map<ChunkPos, Set<Plugin>> pluginChunkTickets = new java.util.Hash
 
 	@Override
 	public void setTicksPerAmbientSpawns(int arg0) {
-		// TODO Auto-generated method stub
+		setTicksPerSpawns(SpawnCategory.AMBIENT, arg0);
 	}
 
 	@Override
 	public void setTicksPerAnimalSpawns(int arg0) {
-		// TODO Auto-generated method stub
+		setTicksPerSpawns(SpawnCategory.ANIMAL, arg0);
 	}
 
 	@Override
 	public void setTicksPerMonsterSpawns(int arg0) {
-		// TODO Auto-generated method stub
+		setTicksPerSpawns(SpawnCategory.MONSTER, arg0);
 	}
 
 	@Override
 	public void setTicksPerWaterSpawns(int arg0) {
-		// TODO Auto-generated method stub
+		setTicksPerSpawns(SpawnCategory.WATER_ANIMAL, arg0);
 	}
 
 	@Override
@@ -1786,7 +1789,7 @@ private final Map<ChunkPos, Set<Plugin>> pluginChunkTickets = new java.util.Hash
 
 	@Override
 	public void setWaterAnimalSpawnLimit(int arg0) {
-		// TODO Auto-generated method stub
+		setSpawnLimit(SpawnCategory.WATER_ANIMAL, arg0);
 	}
 
 	@Override
@@ -2493,12 +2496,11 @@ return (T) ((EntityBridge) entity).getBukkitEntity();
 
 	@Override
 	public int getViewDistance() {
-		// TODO Auto-generated method stub
-		return 8;
+		return world.getChunkSource().chunkMap.serverViewDistance;
 	}
 
 	public void setWaterAmbientSpawnLimit(int i) {
-		// TODO Auto-generated method stub
+		setSpawnLimit(SpawnCategory.WATER_AMBIENT, i);
 	}
 
 	@Override
@@ -2514,19 +2516,17 @@ return (T) ((EntityBridge) entity).getBukkitEntity();
 
 	@Override
 	public long getTicksPerWaterAmbientSpawns() {
-		// TODO Auto-generated method stub
-		return 0;
+		return getTicksPerSpawns(SpawnCategory.WATER_AMBIENT);
 	}
 
 	@Override
 	public int getWaterAmbientSpawnLimit() {
-		// TODO Auto-generated method stub
-		return 0;
+		return getSpawnLimit(SpawnCategory.WATER_AMBIENT);
 	}
 
 	@Override
 	public void setTicksPerWaterAmbientSpawns(int arg0) {
-		// TODO Auto-generated method stub
+		setTicksPerSpawns(SpawnCategory.WATER_AMBIENT, arg0);
 	}
 
 	@Override
@@ -2590,7 +2590,7 @@ return (T) ((EntityBridge) entity).getBukkitEntity();
 
 	@Override
 	public int getNoTickViewDistance() {
-		return 0;
+		return getViewDistance();
 	}
 
 	@Override
@@ -2625,13 +2625,18 @@ return (T) ((EntityBridge) entity).getBukkitEntity();
 
 	@Override
 	public void setNoTickViewDistance(int arg0) {
-		// TODO Auto-generated method stub
-
+		setViewDistance(arg0);
 	}
 
 	@Override
 	public void setViewDistance(int arg0) {
-		// TODO Auto-generated method stub
+		Preconditions.checkArgument(arg0 >= 2 && arg0 <= 32, "View distance must be in [2, 32]: %s", arg0);
+		Preconditions.checkState(world.getServer().isSameThread(), "Distance must be changed on the server thread");
+		if (getViewDistance() == arg0) return;
+		world.getChunkSource().setViewDistance(arg0);
+		for (ServerPlayer player : world.players()) {
+		    player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetChunkCacheRadiusPacket(arg0));
+		}
 	}
 
 	@Override
@@ -2880,20 +2885,17 @@ return (T) ((EntityBridge) entity).getBukkitEntity();
 
 	@Override
 	public int getSendViewDistance() {
-		// TODO Auto-generated method stub
-		return 0;
+		return getViewDistance();
 	}
 
 	@Override
 	public long getTicksPerWaterUndergroundCreatureSpawns() {
-		// TODO Auto-generated method stub
-		return 0;
+		return getTicksPerSpawns(SpawnCategory.WATER_UNDERGROUND_CREATURE);
 	}
 
 	@Override
 	public int getWaterUndergroundCreatureSpawnLimit() {
-		// TODO Auto-generated method stub
-		return 0;
+		return getSpawnLimit(SpawnCategory.WATER_UNDERGROUND_CREATURE);
 	}
 
 	@Override
@@ -2941,14 +2943,12 @@ return (T) ((EntityBridge) entity).getBukkitEntity();
 
 	@Override
 	public void setTicksPerWaterUndergroundCreatureSpawns(int i) {
-		// TODO Auto-generated method stub
-
+		setTicksPerSpawns(SpawnCategory.WATER_UNDERGROUND_CREATURE, i);
 	}
 
 	@Override
 	public void setWaterUndergroundCreatureSpawnLimit(int i) {
-		// TODO Auto-generated method stub
-
+		setSpawnLimit(SpawnCategory.WATER_UNDERGROUND_CREATURE, i);
 	}
 
 	// 1.18.2 API:
@@ -3006,38 +3006,48 @@ return (T) ((EntityBridge) entity).getBukkitEntity();
 
 	@Override
 	public int getSimulationDistance() {
-		// TODO Auto-generated method stub
-		return 8;
+		return world.getChunkSource().distanceManager.simulationDistance;
 	}
 
 	@Override
 	public int getSpawnLimit(@NotNull SpawnCategory arg0) {
-		// TODO Auto-generated method stub
-		return 0;
+		checkSpawnCategory(arg0);
+		Integer value = spawnLimits.get(arg0);
+		return value != null ? value : CraftServer.INSTANCE.getSpawnLimit(arg0);
 	}
 	
 	@Override
 	public long getTicksPerSpawns(@NotNull SpawnCategory arg0) {
-		// TODO Auto-generated method stub
-		return 0;
+		checkSpawnCategory(arg0);
+		Integer value = spawnIntervals.get(arg0);
+		return value != null ? value : CraftServer.INSTANCE.getTicksPerSpawns(arg0);
 	}
 
 	@Override
 	public void setSimulationDistance(int arg0) {
-		// TODO Auto-generated method stub
-
+		Preconditions.checkArgument(arg0 >= 2 && arg0 <= 32, "Simulation distance must be in [2, 32]: %s", arg0);
+		Preconditions.checkState(world.getServer().isSameThread(), "Distance must be changed on the server thread");
+		if (getSimulationDistance() == arg0) return;
+		world.getChunkSource().setSimulationDistance(arg0);
+		for (ServerPlayer player : world.players()) {
+		    player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetSimulationDistancePacket(arg0));
+		}
 	}
 
 	@Override
 	public void setSpawnLimit(@NotNull SpawnCategory arg0, int arg1) {
-		// TODO Auto-generated method stub
-
+		checkSpawnCategory(arg0);
+		Preconditions.checkState(world.getServer().isSameThread(), "Spawning must be changed on the server thread");
+		if (arg1 < 0) spawnLimits.remove(arg0);
+		else spawnLimits.put(arg0, arg1);
 	}
 
 	@Override
 	public void setTicksPerSpawns(@NotNull SpawnCategory arg0, int arg1) {
-		// TODO Auto-generated method stub
-
+		checkSpawnCategory(arg0);
+		Preconditions.checkState(world.getServer().isSameThread(), "Spawning must be changed on the server thread");
+		if (arg1 < 0) spawnIntervals.remove(arg0);
+		else spawnIntervals.put(arg0, arg1);
 	}
 	
 	// 1.19.2

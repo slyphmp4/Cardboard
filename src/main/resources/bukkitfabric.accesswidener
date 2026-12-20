@@ -963,3 +963,9 @@ accessible	class	net/minecraft/world/entity/monster/cubemob/AbstractCubeMob$Cube
 accessible	class	net/minecraft/world/entity/monster/cubemob/AbstractCubeMob$CubeMobFloatGoal
 accessible	class	net/minecraft/world/entity/monster/cubemob/AbstractCubeMob$CubeMobRandomDirectionGoal
 accessible	class	net/minecraft/world/entity/monster/cubemob/AbstractCubeMob$CubeMobKeepOnJumpingGoal
+
+# Read actual per-level distances and the vanilla natural spawn scaling factor.
+accessible field net/minecraft/server/level/ServerChunkCache distanceManager Lnet/minecraft/server/level/DistanceManager;
+accessible field net/minecraft/server/level/DistanceManager simulationDistance I
+accessible field net/minecraft/server/level/ChunkMap serverViewDistance I
+accessible field net/minecraft/world/level/NaturalSpawner MAGIC_NUMBER I
