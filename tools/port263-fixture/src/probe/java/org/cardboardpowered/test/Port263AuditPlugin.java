@@ -28,6 +28,36 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
     private int anchorX, anchorZ;
     private int reloadEvents;
 
+    // Disposable workload diagnostics only. Sample disjoint 100-tick windows on the server thread.
+    private final java.util.List<long[]> tickWindows = new java.util.ArrayList<>();
+    private org.bukkit.scheduler.BukkitTask sampler;
+    private long started, lastWindow;
+
+    private void startSampling() {
+        tickWindows.clear();
+        started = System.nanoTime();
+        sampler = Bukkit.getScheduler().runTaskTimer(this, () -> {
+            long[] times = getServer().getTickTimes();
+            if (times.length != 100) throw new AssertionError("Unexpected tick history length " + times.length);
+            tickWindows.add(times);
+            lastWindow = System.nanoTime();
+        }, 100L, 100L);
+    }
+
+    private String finishSampling() {
+        sampler.cancel();
+        sampler = null;
+        long[] times = tickWindows.stream().flatMapToLong(java.util.Arrays::stream).sorted().toArray();
+        tickWindows.clear();
+        int n = times.length;
+        if (n == 0) throw new AssertionError("No complete tick windows");
+        return String.format(java.util.Locale.ROOT,
+                "TICK_SAMPLE n=%d tps=%.3f meanMs=%.3f p95Ms=%.3f p99Ms=%.3f maxMs=%.3f over50ms=%d",
+                n, n * 1.0e9 / (lastWindow - started), java.util.Arrays.stream(times).average().orElseThrow() / 1e6,
+                times[n * 95 / 100 - 1] / 1e6, times[n * 99 / 100 - 1] / 1e6, times[n - 1] / 1e6,
+                java.util.Arrays.stream(times).filter(t -> t > 50_000_000L).count());
+    }
+
     private org.bukkit.permissions.PermissionAttachment grant;
     private java.util.UUID directGuest;
     private int deniedAttempts;
@@ -69,6 +99,7 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
 
     @org.bukkit.event.EventHandler
     public void onRemoteCommand(org.bukkit.event.server.RemoteServerCommandEvent event) {
+        if (event.getCommand().startsWith("cardboardtorture start ") && sampler == null) startSampling();
         if (event.getCommand().equals("port263audit cancel")) {
             event.setCancelled(true);
             event.getSender().sendMessage("PORT263_REMOTE_CANCELLED");
@@ -138,6 +169,7 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
             getLogger().info("DIRECT_COMMAND " + sender.getName() + " round=" + args[1]);
             return true;
         }
+        if (sampler != null && args.length == 1 && args[0].equals("status")) sender.sendMessage(finishSampling());
         if (ServerRestartFixture.command(this, sender, args)) return true;
         if (args.length == 1 && args[0].equals("run")) {
             if (running) throw new IllegalStateException("Audit is already running");

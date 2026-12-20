@@ -972,9 +972,15 @@ public class CraftEventFactory {
 				value = (T)rule.deserialize(event.getValue()).getOrThrow();
 			}
 
-			// TODO: Add Paper's Per world gamerules
-			
-			level.getGameRules().set(rule, value, level.getServer());
+			if (rule == net.minecraft.world.level.gamerules.GameRules.PVP) {
+				// Vanilla shares GameRules across dimensions. Use the existing per-world PvP override.
+				var world = ((LevelBridge) level).cardboard$getWorld();
+				world.pvpMode = value.equals(level.getGameRules().get(rule))
+						? net.kyori.adventure.util.TriState.NOT_SET
+						: net.kyori.adventure.util.TriState.byBoolean((Boolean) value);
+			} else {
+				level.getGameRules().set(rule, value, level.getServer());
+			}
 			return new CraftEventFactory.GameRuleSetResult<>(value, false);
 		} else {
 			return new CraftEventFactory.GameRuleSetResult<>(level.getGameRules().get(rule), true);

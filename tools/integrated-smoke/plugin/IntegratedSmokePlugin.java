@@ -69,6 +69,10 @@ public final class IntegratedSmokePlugin extends JavaPlugin implements Listener 
     }
 
     public void verifyLogin(UUID owner) {
+        // This call goes through both plugin rewriters. Its JVM return type must match LevelBridge exactly.
+        var world = (org.bukkit.craftbukkit.CraftWorld) getServer().getPlayer(owner).getWorld();
+        var level = (org.cardboardpowered.bridge.world.level.LevelBridge) world.getHandle();
+        if (level.cardboard$getWorld() != world) throw new AssertionError("Wrong Bukkit world after plugin remapping");
         if (!bukkitAsyncRan || !foliaAsyncRan) throw new AssertionError("Async schedulers did not execute their tasks");
         if (preLogins.getOrDefault(owner, 0) != this.configurations.expectedLoginAttempts(owner) || logins.getOrDefault(owner, 0) != 1) {
             throw new AssertionError("Expected exactly one pre-login and login for " + owner + ": " + preLogins + " / " + logins);

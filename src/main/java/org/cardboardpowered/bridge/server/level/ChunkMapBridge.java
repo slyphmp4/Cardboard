@@ -9,4 +9,7 @@ public interface ChunkMapBridge {
 
     Long2ObjectLinkedOpenHashMap<ChunkHolder> getUpdatingChunkHoldersBF();
 
+    int cardboard$getSendLimit();
+
+    void cardboard$setSendLimit(int distance);
 }
