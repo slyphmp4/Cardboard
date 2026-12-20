@@ -7,6 +7,11 @@ import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
 
 final class RegistryUtilTest {
+    @org.junit.jupiter.api.BeforeAll
+    static void bootstrapMinecraft() {
+        net.minecraft.SharedConstants.tryDetectVersion();
+        net.minecraft.server.Bootstrap.bootStrap();
+    }
 
     @Test
     void resolvesModdedEntityByStableKeyWhenRuntimeIdentityDiffers() {

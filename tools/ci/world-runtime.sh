@@ -12,6 +12,7 @@ server-ip=127.0.0.1
 online-mode=false
 level-name=world-runtime
 level-type=minecraft:flat
+generator-settings={"biome":"minecraft:plains","layers":[{"block":"minecraft:bedrock","height":1},{"block":"minecraft:dirt","height":2},{"block":"minecraft:grass_block","height":1}]}
 level-seed=263264
 difficulty=peaceful
 generate-structures=false
@@ -31,7 +32,7 @@ start_server() {
 }
 await_log() {
     for ((i=0; i<$2; i++)); do
-        if grep -Eq 'ERROR TORTURE_|Mixin apply failed|Encountered an unexpected exception' "$log"; then return 1; fi
+        if grep -Eq 'ERROR TORTURE_|Mixin apply failed|Encountered an unexpected exception|Error occurred while enabling|No key layers in MapLike' "$log"; then return 1; fi
         if grep -Eq "$1" "$log"; then return 0; fi
         kill -0 "$pid" || return 1
         sleep 1

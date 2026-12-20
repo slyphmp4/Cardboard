@@ -8,6 +8,12 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import org.junit.jupiter.api.Test;
 
 class ClientCommandArgumentSerializationTest {
+    @org.junit.jupiter.api.BeforeAll
+    static void bootstrapMinecraft() {
+        net.minecraft.SharedConstants.tryDetectVersion();
+        net.minecraft.server.Bootstrap.bootStrap();
+    }
+
     @Test
     void customArgumentUsesClientCompatibleSerialization() {
         ArgumentType<String> custom = StringReader::readUnquotedString;
