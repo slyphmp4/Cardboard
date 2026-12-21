@@ -20,6 +20,13 @@ public class ConnectionMixin implements ConnectionBridge {
     @Shadow
     private volatile PacketListener packetListener;
 
+    @Shadow private boolean disconnectionHandled;
+
+    @Override
+    public boolean cardboard$hasHandledDisconnection() {
+        return this.disconnectionHandled;
+    }
+
     public UUID spoofedUUID;
     public Property[] spoofedProfile;
     private String cardboard$clientBrand;
