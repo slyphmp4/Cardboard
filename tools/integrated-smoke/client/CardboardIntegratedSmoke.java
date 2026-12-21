@@ -244,7 +244,7 @@ public final class CardboardIntegratedSmoke implements ClientModInitializer {
         worldSettingsClientDone = false;
         dialogCleanupChecked = false;
         stage = 1;
-        String name = "cardboard-smoke-" + world;
+        String name = (world == 1 ? "Cardboard-Smoke-" : "cardboard-smoke-") + world;
         System.out.println("INTEGRATED_SMOKE_CREATE " + name);
         var settings = new LevelSettings(name, GameType.CREATIVE,
                 new LevelSettings.DifficultySettings(Difficulty.PEACEFUL, false, false), true,
@@ -271,6 +271,23 @@ public final class CardboardIntegratedSmoke implements ClientModInitializer {
             require(Bukkit.getPluginCommand("smokeworld") != null
                     && Bukkit.getPluginCommand("smokeworld").getPlugin() == plugin, "Stale command owner");
             plugin.getClass().getMethod("verifyLogin", UUID.class).invoke(plugin, owner);
+            require(!player.getWorld().canGenerateStructures() && !player.getWorld().hasBonusChest(),
+                    "WorldOptions(false, false) reported structures or a bonus chest");
+            for (var loaded : Bukkit.getWorlds()) {
+                require(Bukkit.getWorld(loaded.getName().toUpperCase(java.util.Locale.ROOT)) == loaded,
+                        "Case-insensitive world lookup failed for " + loaded.getName());
+            }
+            var level = server.overworld();
+            var outside = new net.minecraft.core.BlockPos(524288, level.getMaxY() + 1, 524288);
+            var chunks = level.getChunkSource();
+            int cx = outside.getX() >> 4, cz = outside.getZ() >> 4;
+            require(chunks.getChunkNow(cx, cz) == null, "Probe chunk already loaded");
+            require(!level.setBlock(outside, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 2)
+                    && chunks.getChunkNow(cx, cz) == null, "Out-of-height write loaded a chunk");
+            System.out.println("WORLD_INVALID_WRITE_NO_CHUNK_PASS");
+            var phase = level.environmentAttributes().getDimensionValue(
+                    net.minecraft.world.attribute.EnvironmentAttributes.MOON_PHASE);
+            require(player.getWorld().getMoonPhase().ordinal() == phase.ordinal(), "Moon phase differs from native environment");
             DedicatedLuckPermsSmoke.verifyWhitelistSettings(server);
             EntityEventSmoke.verifyServer(server.getPlayerList().getPlayer(owner), plugin);
             DragonBattleSmoke.verify(server.getPlayerList().getPlayer(owner));

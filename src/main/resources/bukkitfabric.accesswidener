@@ -968,5 +968,12 @@ accessible method net/minecraft/server/level/ServerLevel sendParticles (Lnet/min
 
 accessible method net/minecraft/world/entity/Entity getDefaultGravity ()D
 
+# Use the live simulation distance and the vanilla mob-cap scaling factor.
+accessible field net/minecraft/server/level/ServerChunkCache distanceManager Lnet/minecraft/server/level/DistanceManager;
+accessible field net/minecraft/server/level/DistanceManager simulationDistance I
+accessible field net/minecraft/world/level/NaturalSpawner MAGIC_NUMBER I
+
 accessible method net/minecraft/world/level/levelgen/structure/templatesystem/StructureTemplate <init> ()V
 accessible method net/minecraft/world/level/levelgen/structure/templatesystem/StructureTemplate fillFromWorld (Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Vec3i;ZLjava/util/List;)V
+# Read the active block entity tickers without walking or loading chunks.
+accessible field net/minecraft/world/level/Level blockEntityTickers Ljava/util/List;

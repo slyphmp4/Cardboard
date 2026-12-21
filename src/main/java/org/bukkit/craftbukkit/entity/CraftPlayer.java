@@ -3218,8 +3218,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
 
     @Override
     public int getViewDistance() {
-        //return ca.spottedleaf.moonrise.common.PlatformHooks.get().getViewDistance(this.getHandle()); // TODO
-        throw new NotImplementedException("Was Removed from Paper");
+        return getWorld().getViewDistance();
     }
 
     @Override
@@ -3230,8 +3229,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
 
     @Override
     public int getSimulationDistance() {
-        //return ca.spottedleaf.moonrise.common.PlatformHooks.get().getTickViewDistance(this.getHandle()); // TODO
-        return 0;
+        return getWorld().getSimulationDistance();
     }
 
     @Override
@@ -3241,8 +3239,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
 
     @Override
     public int getSendViewDistance() {
-        //return ca.spottedleaf.moonrise.common.PlatformHooks.get().getSendViewDistance(this.getHandle()); // TODO
-        return 0;
+        return getWorld().getSendViewDistance();
     }
 
     @Override

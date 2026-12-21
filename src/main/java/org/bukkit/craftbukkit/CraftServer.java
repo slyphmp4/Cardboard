@@ -455,7 +455,7 @@ public class CraftServer extends CardboardAbstractServer implements Server {
     }
 
     public void addWorldToMap(CraftWorld world) {
-        worlds.put(world.getName(), world);
+        worlds.put(world.getName().toLowerCase(Locale.ROOT), world);
     }
 
     public void loadPlugins() {
@@ -1885,8 +1885,8 @@ public class CraftServer extends CardboardAbstractServer implements Server {
 
         ServerLevel handle = (ServerLevel) ((CraftWorld) world).getHandle();
 
-        if (!(((MinecraftServerBridge)(Object)getServer()).getWorldMap().containsKey(handle.getLevel().dimension())))
-            return false;
+        var levels = ((MinecraftServerBridge) (Object) getServer()).getWorldMap();
+        if (levels.get(handle.dimension()) != handle) return false;
 
         if (handle.getLevel().dimension() == ServerLevel.OVERWORLD || handle.players().size() > 0)
             return false;
@@ -1897,14 +1897,16 @@ public class CraftServer extends CardboardAbstractServer implements Server {
         if (e.isCancelled()) return false;
 
         try {
-            if (save) handle.save(null, true, true);
+            // ServerLevel.save's last flag means noSave. Explicit saves must also work with autosave off.
+            if (save) world.save(true);
             handle.getChunkSource().close();
         } catch (Exception ex) {
-            getLogger().log(Level.SEVERE, null, ex);
+            getLogger().log(Level.SEVERE, "Could not unload world " + world.getName(), ex);
+            return false;
         }
 
-        worlds.remove(world.getName().toLowerCase(java.util.Locale.ENGLISH));
-        ((MinecraftServerBridge)(Object)getServer()).getWorldMap().remove(handle.getLevel().dimension());
+        worlds.remove(world.getName().toLowerCase(Locale.ROOT), world);
+        levels.remove(handle.dimension(), handle);
         return true;
     }
 

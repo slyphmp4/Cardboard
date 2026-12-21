@@ -12,4 +12,6 @@ public interface ChunkMapViewDistanceAccessor {
 
     @Invoker("setServerViewDistance")
     void cardboard$setViewDistance(int distance);
+    @Invoker("updateChunkTracking")
+    void cardboard$updateChunkTracking(net.minecraft.server.level.ServerPlayer player);
 }

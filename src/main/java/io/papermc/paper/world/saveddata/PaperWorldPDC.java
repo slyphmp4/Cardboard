@@ -26,7 +26,10 @@ public final class PaperWorldPDC extends SavedData {
     private final CraftPersistentDataContainer persistentData;
 
     public PaperWorldPDC(final CraftPersistentDataContainer persistentData) {
-        this.persistentData = persistentData;
+        // Plugins retain the returned container across saves. Mark this world's data dirty
+        // on every later mutation, including removals and copyTo, without rewriting on reads.
+        this.persistentData = new CraftPersistentDataContainer(DATA_TYPE_REGISTRY, this::setDirty);
+        this.persistentData.getRaw().putAll(persistentData.getTagsCloned());
     }
 
     public CraftPersistentDataContainer persistentData() {

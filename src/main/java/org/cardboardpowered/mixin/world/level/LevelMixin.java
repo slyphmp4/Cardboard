@@ -11,7 +11,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.entity.LevelEntityGetter;
 import net.minecraft.world.level.storage.WritableLevelData;
@@ -33,8 +32,6 @@ import java.util.Map;
 
 @Mixin(Level.class)
 public abstract class LevelMixin implements LevelBridge {
-
-    @Shadow public LevelChunk getChunkAt(BlockPos pos) {return null;}
 
     private CraftWorld world;
 
@@ -104,15 +101,11 @@ public abstract class LevelMixin implements LevelBridge {
 
     @Inject(at = @At("HEAD"), method = "setBlock(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;II)Z")
     public void setBlockState1(BlockPos pos, BlockState state, int flags, int maxUpdateDepth, CallbackInfoReturnable<Boolean> cir) {
-        // TODO 1.17ify: if (!ServerWorld.isOutOfBuildLimitVertically(blockposition)) {
-            LevelChunk chunk = getChunkAt(pos);
-            boolean captured = false;
-            if (this.captureBlockStates && !this.capturedBlockStates.containsKey(pos)) {
-                CapturedBlockState blockstate = CapturedBlockState.getTreeBlockState((Level)(Object)this, pos, flags);
-                this.capturedBlockStates.put(pos.immutable(), blockstate);
-                captured = true;
-            }
-        //}
+        // Vanilla validates the position before looking up a chunk. Never force a lookup just to capture state.
+        if (!this.captureBlockStates || this.capturedBlockStates.containsKey(pos)) return;
+        Level level = (Level) (Object) this;
+        if (level.isOutsideBuildHeight(pos)) return;
+        this.capturedBlockStates.put(pos.immutable(), CapturedBlockState.getTreeBlockState(level, pos, flags));
     }
 
     @Override

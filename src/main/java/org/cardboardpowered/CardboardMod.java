@@ -235,7 +235,7 @@ public class CardboardMod implements ModInitializer {
         }
         */
 
-        if (CraftServer.INSTANCE.worlds.containsKey(name)) {
+        if (CraftServer.INSTANCE.getWorld(name) != null) {
             if (nms.dimension() == Level.NETHER) {
                 name = name + "_nether";
                 // fi2.mkdirs(); // Keep empty directory to fool plugins, ex. Multiverse.
@@ -245,7 +245,7 @@ public class CardboardMod implements ModInitializer {
                 // fi.mkdirs();
             }
 
-            if (CraftServer.INSTANCE.worlds.containsKey(name)) {
+            if (CraftServer.INSTANCE.getWorld(name) != null) {
                 // Fabric-mod added world
                 name = nms.dimension().identifier().toDebugFileName();
                 new File(name).mkdirs();
