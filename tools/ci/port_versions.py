@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Read-only discovery for a port. Never feed unreviewed versions into a build."""
+import argparse
 import json
+from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 import xml.etree.ElementTree as ET
 
-GAME = '26.4'
+GAME = json.loads(Path(__file__).with_name('port263-mods.lock.json').read_text())['minecraft']
 
 
 def get(url):
@@ -37,12 +39,20 @@ def mod(slug):
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--game', default=GAME)
+    GAME = parser.parse_args().game
     checks = {
+        'Minecraft': lambda: print(next(v for v in json.loads(get(
+            'https://piston-meta.mojang.com/mc/game/version_manifest_v2.json'))['versions'] if v['id'] == GAME)),
+        'Loader': lambda: print([v['loader']['version'] for v in json.loads(get(
+            f'https://meta.fabricmc.net/v2/versions/loader/{GAME}')) if v['loader']['stable']]),
         'Loom': lambda: print(versions('https://maven.fabricmc.net/net/fabricmc/fabric-loom/maven-metadata.xml', '1.19.')),
         'Paper API': lambda: print(versions('https://repo.papermc.io/repository/maven-public/io/papermc/paper/paper-api/maven-metadata.xml', GAME + '.build.')),
         'Paper': paper,
         **{slug: lambda slug=slug: mod(slug) for slug in (
-            'fabric-api', 'lithium', 'uXXizFIs', 'c2me-fabric', 'luckperms', 'terralith', 'proxy-protocol-support', 'cc-tweaked')},
+            'fabric-api', 'lithium', 'uXXizFIs', 'c2me-fabric', 'Vebnzrzj', 'terralith', 'lithostitched',
+            'krypton', 'noisiumforked', 'scalablelux', 'alternate-current', 'proxy-protocol-support', 'cc-tweaked')},
     }
     for name, check in checks.items():
         print('Checking', name)

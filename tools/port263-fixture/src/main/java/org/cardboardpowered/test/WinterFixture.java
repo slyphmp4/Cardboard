@@ -17,7 +17,11 @@ public final class WinterFixture {
     private static volatile Watch watch;
 
     static void register() {
-        // Only the standalone 26.4 Fabric control in world_upgrade.py requests a sample.
+        if (java.nio.file.Files.exists(java.nio.file.Path.of("capture-heightmaps"))) {
+            net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STARTED.register(server ->
+                    checkHeightmaps(server.overworld()));
+        }
+        // Only the standalone Fabric control in world_upgrade.py requests a sample.
         if (java.nio.file.Files.exists(java.nio.file.Path.of("capture-biomes"))) {
             net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STARTED.register(server -> {
                 var level = server.overworld();
@@ -50,6 +54,34 @@ public final class WinterFixture {
             var active = watch;
             if (active != null && active.id.equals(previous.getUUID())) active.trace.accept("fabric-conversion");
         });
+    }
+
+    // Check both the saved biome fixture and a new chunk, including all four
+    // maps discarded by schema 5138. Derive the oracle from the blocks.
+    private static void checkHeightmaps(ServerLevel level) {
+        var spawn = level.getLevelData().getRespawnData().pos();
+        var report = new java.util.ArrayList<String>();
+        for (int offset : new int[]{256, 1024}) {
+            int x = spawn.getX() + offset, z = spawn.getZ() + offset;
+            var chunk = level.getChunk(x >> 4, z >> 4);
+            var pos = new net.minecraft.core.BlockPos.MutableBlockPos();
+            for (var type : net.minecraft.world.level.chunk.status.ChunkStatus.FULL.heightmapsAfter()
+                    .stream().sorted().toList()) {
+                for (int dx = 0; dx < 16; dx++) {
+                    int px = (x & ~15) + dx;
+                    int y = level.getMaxY();
+                    while (y >= level.getMinY() && !type.isOpaque().test(chunk.getBlockState(pos.set(px, y, z)))) y--;
+                    int height = chunk.getHeight(type, dx, z & 15);
+                    if (height != y) throw new AssertionError(type + " at " + px + "," + z + ": " + height + " != " + y);
+                    report.add(offset + " " + type + " " + dx + " " + height);
+                }
+            }
+        }
+        try {
+            java.nio.file.Files.write(java.nio.file.Path.of("heightmaps.txt"), report);
+        } catch (java.io.IOException error) {
+            throw new java.io.UncheckedIOException(error);
+        }
     }
 
     public static AutoCloseable observe(UUID target, Consumer<String> trace, BooleanSupplier veto) {

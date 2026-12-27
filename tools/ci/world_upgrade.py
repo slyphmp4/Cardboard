@@ -7,11 +7,11 @@ import shutil
 import subprocess
 
 import port263_hardening as current
-from port263_baseline import REVISION
+from port263_baseline import REVISION as RELEASE_263
+
+RELEASE_264 = "4e40fd48931e12a1f0c49d592635f71b18cde581"
 
 ROOT = current.ROOT
-BASE = ROOT / 'baseline'
-RUN = ROOT / 'build/world-upgrade'
 JAVA = shutil.which('java')
 
 
@@ -31,34 +31,36 @@ def exercise(directory, rcon, phase, commands):
     print('WORLD_PHASE_PASS', phase, flush=True)
 
 
-def main():
-    if subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=BASE, text=True).strip() != REVISION:
+def upgrade(base, revision, source):
+    run = ROOT / 'build/world-upgrade' / source
+    if subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=base, text=True).strip() != revision:
         raise AssertionError('Expected the pinned Cardboard release')
-    spec = importlib.util.spec_from_file_location('reference', BASE / 'tools/ci/port263_hardening.py')
+    spec = importlib.util.spec_from_file_location('reference', base / 'tools/ci/port263_hardening.py')
     old = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(old)
     old.write_server_properties = current.write_server_properties
-    RUN.mkdir(parents=True, exist_ok=False)
-    snapshot = RUN / 'original'
+    run.mkdir(parents=True, exist_ok=False)
+    snapshot = run / 'original'
     previous = old.prepare(snapshot, 'stock')
-    exercise(snapshot, previous, 'source-263', ['persist'])
+    exercise(snapshot, previous, f'source-{source}', ['persist'])
     hashes = fingerprint(snapshot)
 
-    restored = RUN / 'restored'
+    restored = run / 'restored'
     shutil.copytree(snapshot, restored)
     if fingerprint(restored) != hashes:
         raise AssertionError('Incomplete rollback copy')
-    exercise(restored, previous, 'rollback-263', ['verify-persist'])
+    exercise(restored, previous, f'rollback-{source}', ['verify-persist'])
 
     # Carry over only save data. Install the matching Fabric mods and plugins
     # for the new version without ever starting the original server directory again.
-    upgraded = RUN / 'upgraded'
+    upgraded = run / 'upgraded'
     target = current.prepare(upgraded, 'stock')
     for relative in ('audit-world', 'plugins/CardboardPort263Audit'):
         shutil.copytree(snapshot / relative, upgraded / relative)
-    # The 26.3 file stores quart biomes. Measure the actual native 26.4
-    # expansion on a second identical copy before comparing the Bukkit view.
-    control = RUN / 'fabric-control'
+    # Sample old and fresh columns on two independent copies. The 26.3
+    # source also needs a control for the expansion of quart biomes.
+    (upgraded / 'capture-heightmaps').touch()
+    control = run / 'fabric-control'
     shutil.copytree(upgraded, control, ignore=shutil.ignore_patterns('Cardboard.jar', 'plugins'))
     (control / 'capture-biomes').touch()
     process, output = current.start(control, 'fabric', JAVA)
@@ -71,14 +73,20 @@ def main():
     values = sample.read_text().splitlines()
     print('FABRIC_UPGRADE_BIOMES', values[0], {v: values.count(v) for v in set(values[1:])}, flush=True)
     shutil.copyfile(sample, upgraded / 'plugins/CardboardPort263Audit/fabric-biomes.txt')
-    exercise(upgraded, target, 'upgrade-264', ['verify-263', 'persist'])
-    exercise(upgraded, target, 'restart-264', ['verify-persist'])
+    verify = 'verify-263' if revision == RELEASE_263 else 'verify-persist'
+    for phase, commands in [('upgrade', [verify, 'persist']), ('restart', ['verify-persist'])]:
+        exercise(upgraded, target, phase, commands)
+        control_data = (control / 'heightmaps.txt').read_text()
+        if not control_data.strip() or (upgraded / 'heightmaps.txt').read_text() != control_data:
+            raise AssertionError(f'Native heightmap mismatch on {phase} of {source}')
+        (upgraded / 'heightmaps.txt').rename(upgraded / f'{phase}-heightmaps.txt')
     if fingerprint(snapshot) != hashes:
         raise AssertionError('Original snapshot changed during upgrade or rollback')
-    (RUN / 'report.json').write_text(json.dumps({'source': REVISION, 'seed': 263264,
+    (run / 'report.json').write_text(json.dumps({'source': revision, 'seed': 263264,
         'verified_files': len(hashes), 'passed': True}, indent=2))
     print('WORLD_UPGRADE_ROLLBACK_PASS', len(hashes), 'files', flush=True)
 
 
 if __name__ == '__main__':
-    main()
+    upgrade(ROOT / 'previous/baseline', RELEASE_263, '26.3')
+    upgrade(ROOT / 'previous', RELEASE_264, '26.4')

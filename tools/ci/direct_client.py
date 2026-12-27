@@ -29,7 +29,9 @@ async def ping():
         await writer.drain()
         reply = await status.read_status_response(reader)
         version = reply['version']
-        if '26.4' not in version['name'] or not isinstance(version['protocol'], int):
+        game = harness.LOCK['minecraft']
+        if (version['name'] not in {game, f'Cardboard (Paper+Fabric) {game}'}
+                or version['protocol'] != harness.LOCK['protocol']):
             raise AssertionError(f'Unexpected server version {version}')
         token = secrets.token_bytes(8)
         writer.write(b'\x09\x01' + token)
@@ -37,6 +39,27 @@ async def ping():
         if await reader.readexactly(10) != b'\x09\x01' + token:
             raise AssertionError('Incorrect status pong')
         print('DIRECT_PING', version, flush=True)
+    finally:
+        writer.close()
+        await writer.wait_closed()
+
+
+async def reject_previous_protocol():
+    # Send just a 26.4 login intention to the isolated server. The first reply
+    # must be the native incompatible-version disconnect, before any login data.
+    reader, writer = await asyncio.open_connection('127.0.0.1', PORT)
+    try:
+        host = b'127.0.0.1'
+        body = (b'\x00' + status.encode_varint(778) + status.encode_varint(len(host))
+                + host + PORT.to_bytes(2, 'big') + b'\x02')
+        writer.write(status.encode_varint(len(body)) + body)
+        await writer.drain()
+        reply = await status.read_status_response(reader)
+        if reply.get('translate') != 'multiplayer.disconnect.incompatible' or harness.LOCK['minecraft'] not in str(reply):
+            raise AssertionError(f'Unexpected disconnect for protocol 778: {reply}')
+        if await reader.read(1) != b'':
+            raise AssertionError('Previous-version connection did not close')
+        print('PREVIOUS_PROTOCOL_REJECTED', flush=True)
     finally:
         writer.close()
         await writer.wait_closed()
@@ -125,6 +148,7 @@ def run(profile):
     try:
         wait_for_server_command_loop(directory)
         asyncio.run(asyncio.wait_for(ping(), 12))
+        asyncio.run(asyncio.wait_for(reject_previous_protocol(), 12))
         client = connect(profile, client_log)
         log = console.read_text(errors='replace')
         if sum('DirectGuest' in line and 'logged in with entity id' in line for line in log.splitlines()) != 2:

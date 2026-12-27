@@ -117,6 +117,16 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
             var key = new NamespacedKey("cardboard_port263_fixture", "probe");
             require(Registry.ENTITY_TYPE.get(key) != null && Registry.BLOCK.get(key) != null, "Missing mod registrations");
             var player = (org.bukkit.entity.Player) sender;
+            var sentMods = player.getModList().mods();
+            var connectionMods = player.getConnection().getModList();
+            require(sentMods.size() == connectionMods.mods().size(), "Player and connection mod counts differ");
+            for (var mod : sentMods) {
+                var other = connectionMods.mod(mod.key());
+                require(other != null && other.properties().size() == mod.properties().size(), "Missing client mod");
+                for (var property : mod.properties()) {
+                    require(property.value().equals(other.property(property.key()).value()), "Mod property changed");
+                }
+            }
             int round = Integer.parseInt(args[1]);
             require(grant == null && !player.hasPermission("port263audit.switched")
                     && deniedAttempts == round && permittedCalls == round - 1, "Wrong command permissions or attempt count");
