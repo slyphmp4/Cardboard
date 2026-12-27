@@ -24,6 +24,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ChunkMap;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Relative;
 import net.minecraft.server.network.ServerPlayerConnection;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.entity.Entity;
@@ -349,9 +350,19 @@ public abstract class CraftEntity implements org.bukkit.entity.Entity {
             }
         }
 
+        var destination = ((CraftWorld) location.getWorld()).getHandle();
+        // Bukkit event destinations stay absolute. Offset only axes requested by the
+        // caller, after redirection. Dismounting a passenger can change the origin.
+        if (destination != entity.level() || (entity.isPassenger() && !(entity instanceof ServerPlayer))) {
+            relativeFlags.removeAll(Relative.position(true, true, true));
+        }
+        Vec3 position = CraftLocation.toVec3(location).subtract(
+                relativeFlags.contains(Relative.X) ? entity.getX() : 0,
+                relativeFlags.contains(Relative.Y) ? entity.getY() : 0,
+                relativeFlags.contains(Relative.Z) ? entity.getZ() : 0);
         return this.entity.teleport(new TeleportTransition(
-                ((CraftWorld) location.getWorld()).getHandle(),
-                CraftLocation.toVec3(location),
+                destination,
+                position,
                 Vec3.ZERO,
                 location.getYaw(),
                 location.getPitch(),
@@ -362,6 +373,9 @@ public abstract class CraftEntity implements org.bukkit.entity.Entity {
 
     public static net.minecraft.world.entity.Relative deltaRelativeToNMS(TeleportFlag.Relative apiFlag) {
         return switch (apiFlag) {
+            case POSITION_X -> Relative.X;
+            case POSITION_Y -> Relative.Y;
+            case POSITION_Z -> Relative.Z;
             case VELOCITY_X -> net.minecraft.world.entity.Relative.DELTA_X;
             case VELOCITY_Y -> net.minecraft.world.entity.Relative.DELTA_Y;
             case VELOCITY_Z -> net.minecraft.world.entity.Relative.DELTA_Z;
@@ -375,7 +389,10 @@ public abstract class CraftEntity implements org.bukkit.entity.Entity {
             case DELTA_Y -> TeleportFlag.Relative.VELOCITY_Y;
             case DELTA_Z -> TeleportFlag.Relative.VELOCITY_Z;
             case ROTATE_DELTA -> TeleportFlag.Relative.VELOCITY_ROTATION;
-            case X, Y, Z, Y_ROT, X_ROT -> null;
+            case X -> TeleportFlag.Relative.POSITION_X;
+            case Y -> TeleportFlag.Relative.POSITION_Y;
+            case Z -> TeleportFlag.Relative.POSITION_Z;
+            case Y_ROT, X_ROT -> null;
         };
     }
 

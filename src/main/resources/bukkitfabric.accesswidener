@@ -516,6 +516,9 @@ accessible method net/minecraft/world/entity/animal/fish/Salmon setVariant (Lnet
 accessible method net/minecraft/world/entity/animal/cow/MushroomCow setVariant (Lnet/minecraft/world/entity/animal/cow/MushroomCow$Variant;)V
 accessible method net/minecraft/world/entity/animal/frog/Frog setVariant (Lnet/minecraft/core/Holder;)V
 accessible field net/minecraft/server/network/ServerCommonPacketListenerImpl connection Lnet/minecraft/network/Connection;
+# Paper ModList snapshots use only properties already accepted by vanilla.
+accessible class net/minecraft/server/network/ClientDebugInfo$PropertyKey
+accessible field net/minecraft/server/network/ClientDebugInfo modProperties Ljava/util/Map;
 accessible method net/minecraft/server/network/ServerCommonPacketListenerImpl createCookie (Lnet/minecraft/server/level/ClientInformation;)Lnet/minecraft/server/network/CommonListenerCookie;
 accessible field net/minecraft/world/entity/ai/attributes/Attribute sentiment Lnet/minecraft/world/entity/ai/attributes/Attribute$Sentiment;
 accessible field net/minecraft/world/damagesource/CombatTracker inCombat Z

@@ -3126,6 +3126,12 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
         // Paper end
     };
 
+    @Override
+    public io.papermc.paper.mods.ModList getModList() {
+        var connection = this.getHandle().connection;
+        return org.cardboardpowered.impl.ClientModSnapshot.read(connection == null ? null : connection.debugInfo());
+    }
+
     // Paper start - brand support
     @Override
     public String getClientBrandName() {

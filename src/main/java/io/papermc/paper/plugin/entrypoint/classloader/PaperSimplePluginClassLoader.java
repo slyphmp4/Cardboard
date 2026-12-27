@@ -78,7 +78,8 @@ public class PaperSimplePluginClassLoader extends URLClassLoader {
             throw new IllegalStateException("The paper plugin classloader for " + pluginName + " has thrown a zip file error.", zipFileClosed);
         }
         if (entry == null) {
-            throw new ClassNotFoundException(name);
+            // Extra classpath JARs belong to this loader and do not use plugin remapping.
+            return super.findClass(name);
         }
 
         // See URLClassLoader#defineClass(String, Resource)

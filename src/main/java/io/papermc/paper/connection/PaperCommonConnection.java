@@ -74,6 +74,11 @@ public abstract class PaperCommonConnection<T extends ServerCommonPacketListener
         throw new RuntimeException("Unknown settings type");
     }
 
+    @Override
+    public io.papermc.paper.mods.ModList getModList() {
+        return org.cardboardpowered.impl.ClientModSnapshot.read(this.handle.debugInfo());
+    }
+
     public void disconnect(Component component) {
         ((ServerCommonPacketListenerImpl)this.handle).disconnect(PaperAdventure.asVanilla(component)/*, DisconnectionReason.UNKNOWN*/);
     }
