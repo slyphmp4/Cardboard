@@ -73,7 +73,7 @@ test -n "$adventure_api"
 bungee_chat=$(find "${GRADLE_USER_HOME:-$HOME/.gradle}/caches/modules-2/files-2.1/net.md-5/bungeecord-chat" -name '*.jar' -print -quit)
 test -n "$bungee_chat"
 mkdir -p run/commandapi-probe-classes
-javac -cp "$paper_api:$adventure_api:$bungee_chat:run/plugins/CommandAPI.jar" -d run/commandapi-probe-classes \
+javac -cp "$paper_api:$adventure_api:$bungee_chat:run/plugins/CommandAPI.jar:run/plugins/ProtocolLib.jar" -d run/commandapi-probe-classes \
   tools/ci/commandapi-probe/CommandAPIProbe.java
 cp tools/ci/commandapi-probe/plugin.yml run/commandapi-probe-classes/
 jar cf run/plugins/CardboardCommandAPIProbe.jar -C run/commandapi-probe-classes .
@@ -151,13 +151,16 @@ if [[ "$result" == ready ]]; then
     if ! grep -q 'COMMANDAPI_PROBE_OK:success' "$log"; then
       result=commandapi-execution
     fi
+    if ! grep -q 'PROTOCOLLIB_KEEPALIVE_PASS' "$log"; then
+      result=protocollib-packet-reflection
+    fi
     if grep -Eq '\[[^]]+/ERROR\]|\[[^]]+/SEVERE\]' "$log"; then
       result=error
     fi
   fi
 fi
 
-grep -Ei 'Initialized [0-9]+ plugins|Bukkit plugins|Paper plugins|Loading server plugin|Enabling|Cardboard registry .*enchantment|Loaded [0-9]+ enchantments|Done \(|COMMANDAPI_PROBE_OK|/ERROR\]|/SEVERE\]' "$log" || true
+grep -Ei 'Initialized [0-9]+ plugins|Bukkit plugins|Paper plugins|Loading server plugin|Enabling|Cardboard registry .*enchantment|Loaded [0-9]+ enchantments|Done \(|COMMANDAPI_PROBE_OK|PROTOCOLLIB_KEEPALIVE_PASS|/ERROR\]|/SEVERE\]' "$log" || true
 if [[ "$result" != ready ]]; then
   echo "::error::Common plugins server smoke failed: $result"
   tail -n 300 "$log"
