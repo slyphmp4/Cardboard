@@ -8,6 +8,7 @@ Cardboard is an implementation of the popular Bukkit/Spigot/Paper Modding API fo
 Fabric version chart:
 | Support  | Minecraft        | Git Branch  | Dev Status |
 |----------|------------------|-------------|------------|
+| In test | Fabric 26.4.1 | port/26.4.1 | [Development build 26.4.4-dev.1](docs/ports/26.4.1.md) |
 | &#x2705; | Fabric 26.4 | ver/26.4 | [Release 26.4.3](docs/releases/26.4.3.md) |
 | &#x2705; | Fabric 26.3 | ver/26.3 | Release 26.3.3 |
 | &#x2705; | Fabric 26.2 | ver/26.2 | Stable 26.2.28 |
@@ -67,9 +68,9 @@ For the stronger different-directory procedure and report layout, see
 ## Continuous integration
 
 The `Cardboard CI` GitHub Actions workflow runs for pull requests and pushes to
-the `ver/26.4` branch. It uses Temurin 25 and the checked-in Gradle Wrapper.
-The [26.4 test matrix](docs/port-26.4.md) covers disposable servers, real game
-clients, plugin and mod compatibility, persistence and reproducibility.
+the `ver/26.4.1` branch. It uses Temurin 25 and the checked-in Gradle Wrapper.
+The [26.4.1 port report](docs/ports/26.4.1.md) links to the development PR
+with results from disposable servers, real clients and world recovery checks.
 
 Run the build and harness checks locally from the repository root:
 
@@ -87,13 +88,13 @@ On build/test failure, any produced Gradle reports and Python test log are
 retained for 7 days. A reproducibility mismatch additionally retains both
 canonical JARs and its comparison report for 7 days.
 
-### 26.4 compatibility
+### 26.4.1 compatibility
 
-This branch targets Minecraft 26.4, Fabric Loader 0.20.1, Fabric API
-0.169.4+26.4 and Paper API 26.4.build.64-alpha. The Paper API is experimental.
-[Release notes](docs/releases/26.4.2.md) cover the changes from Cardboard 26.4.1.
-See the [integration matrix and upgrade guide](docs/port-26.4.md) before
-upgrading a server. Keep an offline backup of the world and plugin data.
+This development branch targets Minecraft 26.4.1, Fabric Loader 0.20.1,
+Fabric API 0.170.1+26.4.1 and Paper API 26.4.1.build.91-beta.
+The existing Cardboard tag `v26.4.1` targets the earlier Minecraft 26.4.
+Use disposable saves for testing. Back up the entire stopped server and
+restore the original files together if you need to roll back.
 
 ## About this fork
 This repository is derived from [CardboardPowered/cardboard](https://github.com/CardboardPowered/cardboard)
