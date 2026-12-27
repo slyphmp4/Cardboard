@@ -19,6 +19,10 @@ public final class PatchWorldProbe implements ModInitializer {
     private static final int PIXEL = 21 + 17 * 128;
 
     @Override public void onInitialize() {
+        if (Files.exists(Path.of("measure-ticks"))) {
+            new ControlTimings().register();
+            return;
+        }
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
             try {
                 inspect(server.overworld());
