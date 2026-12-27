@@ -45,7 +45,7 @@ public final class ReleaseProbe extends JavaPlugin implements Listener {
     }
 
     @Override public void onEnable() {
-        require(List.of("clover", "carpet", "velocity").contains(stack), "Missing test stack");
+        require(List.of("clover", "carpet", "velocity", "worldedit").contains(stack), "Missing test stack");
         Bukkit.getPluginManager().registerEvents(this, this);
     }
 
@@ -248,6 +248,42 @@ public final class ReleaseProbe extends JavaPlugin implements Listener {
         }
     }
 
+    // Load WorldEdit through its own plugin loader, as for CloverGraves. No
+    // external plugin types are added to the Cardboard runtime or its API.
+    private void worldEdit(Player player) throws ReflectiveOperationException {
+        var plugin = Bukkit.getPluginManager().getPlugin("WorldEdit");
+        require(plugin != null && plugin.isEnabled(), "WorldEdit is disabled");
+        var world = player.getWorld();
+        int[] columns = {15, 16};
+        if (!restart && joins == 1) {
+            for (int x : columns) require(world.getBlockAt(x, 120, 8).isEmpty(), "Unexpected test terrain");
+            var loader = plugin.getClass().getClassLoader();
+            String pkg = "com.sk89q.worldedit.";
+            var adapter = loader.loadClass(pkg + "bukkit.BukkitAdapter");
+            var target = adapter.getMethod("adapt", org.bukkit.World.class).invoke(null, world);
+            var engine = loader.loadClass(pkg + "WorldEdit");
+            var instance = engine.getMethod("getInstance").invoke(null);
+            var vector = loader.loadClass(pkg + "math.BlockVector3");
+            var at = vector.getMethod("at", int.class, int.class, int.class);
+            var gold = loader.loadClass(pkg + "world.block.BlockTypes").getField("GOLD_BLOCK").get(null);
+            var state = gold.getClass().getMethod("getDefaultState").invoke(gold);
+            var edit = loader.loadClass(pkg + "EditSession");
+            var set = edit.getMethod("setBlock", vector, loader.loadClass(pkg + "world.block.BlockStateHolder"));
+            var session = engine.getMethod("newEditSession", loader.loadClass(pkg + "world.World")).invoke(instance, target);
+            try {
+                for (int x : columns) {
+                    require(Boolean.TRUE.equals(set.invoke(session, at.invoke(null, x, 120, 8), state)),
+                            "WorldEdit refused column " + x);
+                }
+            } finally {
+                edit.getMethod("close").invoke(session);
+            }
+        }
+        for (int x : columns) require(world.getBlockAt(x, 120, 8).getType() == Material.GOLD_BLOCK,
+                "Missing WorldEdit change at " + x);
+        getLogger().info("STACK_WORLDEDIT_PASS round=" + joins + " restart=" + restart + " columns=15,16");
+    }
+
     @Override public boolean onCommand(CommandSender sender, Command command, String alias, String[] args) {
         if (!(sender instanceof Player p) || !GUEST.equals(p.getUniqueId()) || args.length != 2) return false;
         require(Integer.parseInt(args[1]) == joins && joins == quits + 1, "Unexpected connection order");
@@ -259,6 +295,7 @@ public final class ReleaseProbe extends JavaPlugin implements Listener {
                 else if (!restart && joins == 1) check(p, 0, 2, 3);
                 else check(p, 3, 2, 10);
             } else if (args[0].equals("ready")) {
+                if (stack.equals("worldedit")) worldEdit(p);
                 if (carpet || (!restart && clover && joins == 1)) {
                     die(p);
                     return true;
@@ -271,7 +308,7 @@ public final class ReleaseProbe extends JavaPlugin implements Listener {
             getLogger().info("STACK_STATE_PASS round=" + joins);
             return true;
         } catch (ReflectiveOperationException failure) {
-            throw new IllegalStateException("Cannot inspect CloverGraves", failure);
+            throw new IllegalStateException("Cannot inspect " + stack, failure);
         }
     }
 }

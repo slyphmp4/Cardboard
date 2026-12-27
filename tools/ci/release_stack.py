@@ -187,6 +187,8 @@ def run(root, profile):
         if legacy_graves:
             args.append('-Dcardboard.legacyGraves=true')
         args.append('-Dclovergraves.compatTest=true')
+    elif profile == 'worldedit':
+        install(root / 'plugins', 'WorldEdit')
     elif profile == 'carpet':
         install(root / 'mods', 'carpet')
     elif profile == 'velocity':
@@ -234,6 +236,8 @@ def run(root, profile):
             log = console.read_text(errors='replace')
             if sum('DirectGuest' in line and 'logged in with entity id' in line for line in log.splitlines()) != 2:
                 raise AssertionError('Missing guest connections')
+            if profile == 'worldedit' and log.count('STACK_WORLDEDIT_PASS ') != 2:
+                raise AssertionError('Expected two cross-chunk WorldEdit reads per server session')
             if phase == 'initial' and profile == 'velocity':
                 if log.count('STACK_DENIED_ONCE') != 1 or session.count('STACK_REJECTED') != 1:
                     raise AssertionError('Expected exactly one guest rejection before joining through Velocity')

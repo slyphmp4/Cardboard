@@ -46,5 +46,9 @@
   "CloverCheck": {
     "url": "https://github.com/slyphmp4/CloverCheck/releases/download/v1.3.0/CloverCheck-1.3.0.jar",
     "sha256": "40782e070e7ecb0e9bb536389f183ac12c3e00d39198c0ef57ced398960e9a7b"
+  },
+  "WorldEdit": {
+    "url": "https://cdn.modrinth.com/data/1u6JkXh5/versions/zKJ4fmA9/worldedit-bukkit-7.4.7-beta-01.jar",
+    "sha256": "2c93b35abf43251dc82f07cdf22fc1c9496498228359a31267b797970ad0883e"
   }
 }
