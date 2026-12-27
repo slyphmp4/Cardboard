@@ -31,6 +31,37 @@ def previous_client():
     return project
 
 
+def check_events(lines, profile):
+    def ids(marker):
+        return [line.rsplit(' id=', 1)[1] for line in lines if marker + ' ' in line]
+
+    accepted = set(ids('SPAWN_OBSERVED'))
+    events = ids('NATURAL_BUKKIT')
+    cancelled = ids('NATURAL_CANCELLED')
+    loaded = set(ids('SPAWN_ENTITY_LOAD'))
+    absent = ids('NATURAL_ABSENT')
+    matched = accepted.intersection(events)
+    print('NATURAL_EVENT_COVERAGE', profile, len(matched), 'of', len(accepted), flush=True)
+    print('NATURAL_CANCELLED', profile, len(cancelled), flush=True)
+    if len(events) != len(set(events)) or loaded.intersection(cancelled) or accepted.intersection(cancelled):
+        raise AssertionError(f'Duplicate event or cancelled entity entered {profile}')
+    if profile == 'previous':
+        return len(matched)
+    if not accepted or matched != accepted or not accepted.issubset(loaded):
+        raise AssertionError(f'Missing event or load for observed mobs in {profile}: {accepted - matched}')
+    if len(cancelled) != 2 or len(set(cancelled)) != 2 or not set(cancelled).issubset(events) or absent != cancelled:
+        raise AssertionError(f'Expected two distinct cancellations and next-tick checks in {profile}')
+    announced = set()
+    for line in lines:
+        if 'NATURAL_BUKKIT id=' in line:
+            announced.add(line.rsplit(' id=', 1)[1])
+        elif 'SPAWN_ENTITY_LOAD id=' in line:
+            uid = line.rsplit(' id=', 1)[1]
+            if uid in accepted and uid not in announced:
+                raise AssertionError(f'Late spawn event for {uid} in {profile}')
+    return len(matched)
+
+
 def observe(profile):
     source = BASE / 'original'
     work = BASE / ('observe-' + profile)
@@ -99,14 +130,7 @@ def observe(profile):
         print('SPAWN_CONTROL_PASS', profile, visit, len(seen), seen[0], flush=True)
     coverage = None
     if profile != 'fabric':
-        accepted = {line.split(' id=')[-1] for line in lines if 'SPAWN_OBSERVED ' in line}
-        events = {line.split(' id=')[-1] for line in lines if 'NATURAL_BUKKIT ' in line}
-        cancelled = {line.split(' id=')[-1] for line in lines if 'NATURAL_CANCELLED ' in line}
-        if cancelled & accepted or len(cancelled) > 1:
-            raise AssertionError(f'Invalid spawn cancellation in {profile}')
-        coverage = len(events & accepted)
-        print('NATURAL_EVENT_COVERAGE', profile, len(events & accepted), 'of', len(accepted), flush=True)
-        print('NATURAL_CANCELLED', profile, len(cancelled), flush=True)
+        coverage = check_events(lines, profile)
         print('MIGRATED_MAP_CLIENT_PASS sessions=2', flush=True)
     return surfaces, coverage
 
@@ -124,7 +148,5 @@ if __name__ == '__main__':
             raise AssertionError(f'Native surface color changes differ from Fabric in {name}')
         if previous and not coverage:
             raise AssertionError(f'Lost natural spawn events since 26.4 in {name}')
-        if not coverage:
-            print(f'::warning::No NATURAL events on 26.4 or {name}. Cancellation remains unverified.', flush=True)
     if fingerprint(BASE / 'original') != expected:
         raise AssertionError('Guest observations modified the old backup')

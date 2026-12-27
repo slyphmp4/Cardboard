@@ -34,13 +34,15 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
     private int permittedCalls;
 
     private final java.util.Set<java.util.UUID> naturalEvents = new java.util.HashSet<>();
-    private boolean cancelledNatural;
+    private boolean cancelledNatural = true;
 
     @org.bukkit.event.EventHandler
     public void trackNaturalEvent(org.bukkit.event.entity.CreatureSpawnEvent event) {
         if (event.getSpawnReason() != org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.NATURAL
                 || !Files.exists(java.nio.file.Path.of("observe-spawns"))) return;
         var id = event.getEntity().getUniqueId();
+        require(Bukkit.isPrimaryThread() && event.getEntity().getEntitySpawnReason() == event.getSpawnReason(),
+                "Natural spawn on wrong thread or with inconsistent spawn reason " + id);
         require(naturalEvents.add(id), "Duplicate natural event " + id);
         getLogger().info("NATURAL_BUKKIT id=" + id);
         if (!cancelledNatural && event.getEntity().getSpawnCategory() == org.bukkit.entity.SpawnCategory.MONSTER
@@ -48,12 +50,17 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
             cancelledNatural = true;
             event.setCancelled(true);
             getLogger().info("NATURAL_CANCELLED id=" + id);
+            Bukkit.getScheduler().runTask(this, () -> {
+                require(!event.getEntity().isValid() && Bukkit.getEntity(id) == null, "Cancelled mob survived " + id);
+                getLogger().info("NATURAL_ABSENT id=" + id);
+            });
         }
     }
 
     @org.bukkit.event.EventHandler
     public void sendMigratedMap(org.bukkit.event.player.PlayerJoinEvent event) throws java.io.IOException {
         if (!Files.exists(java.nio.file.Path.of("observe-spawns"))) return;
+        cancelledNatural = false;
         if (Files.exists(java.nio.file.Path.of("limited-spawns"))) {
             var world = event.getPlayer().getWorld();
             var monsters = org.bukkit.entity.SpawnCategory.MONSTER;

@@ -81,8 +81,12 @@ final class SpawnControl {
             System.out.println("SPAWN_SITE round=" + visits + " center=" + center);
         });
         ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
+            if (entity.getType().getCategory() != MobCategory.MONSTER) return;
+            // An illegally inserted mob can vanish before the next tick or
+            // spawn just outside the sample. Check every load for cancellations.
+            System.out.println("SPAWN_ENTITY_LOAD id=" + entity.getUUID());
             if (player == null || level != level.getServer().overworld() || entity.getType() == EntityTypes.SLIME
-                    || entity.getType().getCategory() != MobCategory.MONSTER || entity.tickCount > 1) return;
+                    || entity.tickCount > 1) return;
             var chunk = entity.chunkPosition();
             if (Math.abs(chunk.x() - center) > 4 || Math.abs(chunk.z() - center) > 4) return;
             boolean old = level.getBlockState(marker(level, chunk.x(), chunk.z())).is(Blocks.ANDESITE);
