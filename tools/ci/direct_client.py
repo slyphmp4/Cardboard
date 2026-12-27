@@ -144,7 +144,12 @@ def run(profile):
     console = directory / 'console-join.log'
     client_log = directory / 'client.log'
     launcher = provision(directory, profile)
-    server, output = harness.start(directory, 'join', shutil.which('java'), launcher)
+    # A headless bootstrap never loads the play listener. Keep this audit on
+    # the production binary, with the same strict injection diagnostics.
+    diagnostics = ('-Dmixin.debug.export=true', '-Dmixin.debug.countInjections=true',
+                   '-Dmixin.dumpTargetOnFailure=true')
+    server, output = harness.start(directory, 'join', shutil.which('java'), launcher,
+                                   jvm_args=diagnostics if profile == 'cardboard' else ())
     try:
         wait_for_server_command_loop(directory)
         asyncio.run(asyncio.wait_for(ping(), 12))
@@ -153,6 +158,14 @@ def run(profile):
         log = console.read_text(errors='replace')
         if sum('DirectGuest' in line and 'logged in with entity id' in line for line in log.splitlines()) != 2:
             raise AssertionError('Server did not observe both joins')
+        if profile == 'cardboard':
+            for stage in ('Handshake', 'Login', 'Configuration', 'Game'):
+                name = f'Server{stage}PacketListenerImpl'
+                target = directory / '.mixin.out/class/net/minecraft/server/network' / (name + '.class')
+                bytecode = target.read_bytes()
+                if not bytecode.startswith(b'\xca\xfe\xba\xbe') or b'cardboard$' not in bytecode:
+                    raise AssertionError(f'No Cardboard hooks on {name} after two logins')
+                print('DIRECT_MIXIN_PASS', name, hashlib.sha256(bytecode).hexdigest(), flush=True)
         if profile == 'fixture':
             if client.count('DIRECT_PERMISSION_PASS round=') != 2 or log.count('DIRECT_ATTEMPT /cbpermprobe denied ') != 2:
                 raise AssertionError('Expected two forbidden attempts and two grant/revoke cycles')

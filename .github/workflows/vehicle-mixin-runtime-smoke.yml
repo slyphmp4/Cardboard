@@ -115,8 +115,15 @@ jobs:
           fi
 
           grep -Eq 'Loading Minecraft 26[.]4[.]1([[:space:]]|$)' "$log"
-          for target in world/level/chunk/LevelChunk world/level/NaturalSpawner server/network/ServerGamePacketListenerImpl; do
-            test -s "run/.mixin.out/class/net/minecraft/$target.class"
+          # The play listener is loaded on first login and checked by direct_client.py.
+          for target in world/level/chunk/LevelChunk world/level/NaturalSpawner; do
+            file="run/.mixin.out/class/net/minecraft/$target.class"
+            if [[ ! -s "$file" ]]; then
+              echo "::error::Missing transformed class $file"
+              grep -F "${target##*/}" "$log" | tail -n 10 || true
+              exit 1
+            fi
+            sha256sum "$file"
           done
           echo 'Minecraft 26.4.1 reached ready state with Cardboard mixins applied.'
           printf 'stop\n' >&3
