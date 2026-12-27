@@ -224,8 +224,10 @@ def run(profile):
     # the production binary, with the same strict injection diagnostics.
     diagnostics = ('-Dmixin.debug.export=true', '-Dmixin.debug.countInjections=true',
                    '-Dmixin.dumpTargetOnFailure=true')
-    server, output = harness.start(directory, 'join', shutil.which('java'), launcher,
-                                   jvm_args=diagnostics if profile == 'cardboard' else ())
+    jvm_args = diagnostics if profile == 'cardboard' else ()
+    if profile == 'fixture':
+        jvm_args = ('-Dcardboard.testMessaging=true',)
+    server, output = harness.start(directory, 'join', shutil.which('java'), launcher, jvm_args=jvm_args)
     try:
         wait_for_server_command_loop(directory)
         asyncio.run(asyncio.wait_for(ping(), 12))
@@ -246,6 +248,11 @@ def run(profile):
             if client.count('DIRECT_PERMISSION_PASS round=') != 2 or log.count('DIRECT_ATTEMPT /cbpermprobe denied ') != 2:
                 raise AssertionError('Expected two forbidden attempts and two grant/revoke cycles')
             for n in (1, 2):
+                if (client.count(f'DIRECT_PAYLOAD_CLIENT_PASS round={n}') != 1
+                        or log.count(f'DIRECT_PAYLOAD_SERVER_PASS round={n}') != 1
+                        or log.count(f'DIRECT_TYPED_PASS round={n}') != 1):
+                    raise AssertionError(f'Expected both Bukkit and Fabric round trips in round {n}')
+                print('DIRECT_PAYLOAD_PASS', n, flush=True)
                 if log.count(f'DIRECT_PERMITTED DirectGuest round={n}') != 1:
                     raise AssertionError(f'Wrong permitted command count for round {n}')
                 if log.count(f'DIRECT_COMMAND DirectGuest round={n}') != 1:

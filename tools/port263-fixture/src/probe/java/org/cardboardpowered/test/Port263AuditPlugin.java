@@ -106,6 +106,7 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
     @Override
     public void onEnable() {
         Bukkit.getPluginManager().registerEvents(this, this);
+        if (Boolean.getBoolean("cardboard.testMessaging")) new PlayMessageProbe(this);
         ServerRestartFixture.started();
     }
 

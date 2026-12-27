@@ -111,6 +111,7 @@ public class CardboardMod implements ModInitializer {
         new File("plugins").mkdirs();
 
         int r = EventRegistery.registerAll(this);
+        org.cardboardpowered.impl.FabricPluginChannels.initialize();
 
         paperVersion = LibraryManager.INSTANCE.getPaperVersion();
         String details = " - Paper-API " + paperVersion + ". " + "Registered '" + r + "' iCommon events.";

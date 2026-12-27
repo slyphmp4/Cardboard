@@ -32,12 +32,14 @@ public final class DirectClient implements ClientModInitializer {
     private int stage;
     private long next;
     private CompletableFuture<Suggestions> completion;
+    private PlayMessageClient messages;
 
     @Override public void onInitializeClient() {
         var loader = FabricLoader.getInstance();
         if (loader.isModLoaded("cardboard") || loader.isModLoaded("cardboard_port263_fixture") != fixture) {
             throw new IllegalStateException("Client mod set differs from " + profile);
         }
+        if (fixture && !release) messages = new PlayMessageClient();
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
     }
 
@@ -103,6 +105,7 @@ public final class DirectClient implements ClientModInitializer {
                 stage = 3;
             }
             if (stage == 1) {
+                if (messages != null && !messages.exchange(round)) return;
                 var root = connection.commandSuggestions().parse("", context).parseResults().getContext().getRootNode();
                 if (now >= nextTreeReport) {
                     System.out.println("DIRECT_TREE " + root.getChildren().stream().map(node -> node.getName()).sorted().toList());

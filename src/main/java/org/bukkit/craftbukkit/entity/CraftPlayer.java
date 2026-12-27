@@ -23,8 +23,6 @@ import io.papermc.paper.util.MCUtil;
 import it.unimi.dsi.fastutil.longs.LongSets;
 import it.unimi.dsi.fastutil.shorts.ShortArraySet;
 import it.unimi.dsi.fastutil.shorts.ShortSet;
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.lang.ref.WeakReference;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -34,8 +32,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
-import java.util.logging.Level;
-import java.util.logging.Logger;
 import java.util.stream.Collectors;
 
 import net.kyori.adventure.dialog.DialogLike;
@@ -199,6 +195,7 @@ import org.cardboardpowered.bridge.network.protocol.game.ClientboundSectionBlock
 import org.cardboardpowered.bridge.server.level.ServerPlayerBridge;
 import org.cardboardpowered.bridge.server.level.PlayerPersonalStateBridge;
 import org.cardboardpowered.bridge.server.network.ServerGamePacketListenerImplBridge;
+import org.cardboardpowered.impl.FabricPluginChannels;
 import org.cardboardpowered.bridge.world.entity.EntityBridge;
 import org.cardboardpowered.bridge.world.inventory.AbstractContainerMenuBridge;
 import org.cardboardpowered.impl.map.MapViewImpl;
@@ -2207,17 +2204,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
     @Override
     public void sendPluginMessage(Plugin source, String channel, byte[] message) {
         StandardMessenger.validatePluginMessage(this.server.getMessenger(), source, channel, message);
-        if (this.getHandle().connection == null) return;
-
-        if (this.channels().contains(channel)) {
-            Identifier id = Identifier.parse(StandardMessenger.validateAndCorrectChannel(channel));
-            this.sendCustomPayload(id, message);
-        }
-    }
-
-    private void sendCustomPayload(Identifier id, byte[] message) {
-       // ClientboundCustomPayloadPacket packet = new ClientboundCustomPayloadPacket(new DiscardedPayload(id, message));
-       // this.getHandle().connection.send(packet); // TODO
+        FabricPluginChannels.send(this.getHandle().connection, channel, message);
     }
 
     @Override
@@ -2354,11 +2341,8 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
 
     @Override
     public Set<String> channels() {
-        if (this.getHandle().connection == null) return new HashSet<>();
-
-        //return this.getHandle().connection.pluginMessagerChannels;
-        // TODO
-        return new HashSet<>();
+        var connection = this.getHandle().connection;
+        return connection == null ? Set.of() : ((ServerGamePacketListenerImplBridge) connection).cardboard$pluginChannels();
     }
 
     @Override
@@ -2367,24 +2351,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
     }
 
     public void sendSupportedChannels() {
-        if (this.getHandle().connection == null) return;
-        Set<String> listening = this.server.getMessenger().getIncomingChannels();
-
-        if (!listening.isEmpty()) {
-            ByteArrayOutputStream stream = new ByteArrayOutputStream();
-
-            for (String channel : listening) {
-                try {
-                    stream.write(channel.getBytes(StandardCharsets.UTF_8));
-                    stream.write((byte) 0);
-                } catch (IOException ex) {
-                    Logger.getLogger(CraftPlayer.class.getName()).log(Level.SEVERE, "Could not send Plugin Channel REGISTER to " + this.getName(), ex);
-                }
-            }
-
-            //this.sendCustomPayload(ServerGamePacketListenerImpl.CUSTOM_REGISTER, stream.toByteArray());
-            this.sendCustomPayload(Identifier.withDefaultNamespace("register"), stream.toByteArray());
-        }
+        FabricPluginChannels.advertise(this.getHandle().connection);
     }
 
     @Override

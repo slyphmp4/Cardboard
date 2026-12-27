@@ -86,6 +86,19 @@ public abstract class ServerGamePacketListenerImplMixin extends ServerCommonPack
 
     @Override public boolean cardboard$isWaitingForConfiguration() { return this.waitingForSwitchToConfig; }
 
+    @Unique private final Set<String> cardboard$pluginChannels = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    @Override public Set<String> cardboard$pluginChannels() { return this.cardboard$pluginChannels; }
+
+    // Vanilla has switched to the server thread here. Fabric consumes its own
+    // typed packets at HEAD. Only the unknown-channel fallback belongs to Bukkit.
+    @Inject(method = "handleCustomPayload", at = @At("TAIL"))
+    private void cardboard$playPayload(net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket packet,
+            CallbackInfo ci) {
+        if (packet.payload() instanceof net.minecraft.network.protocol.common.custom.DiscardedPayload payload) {
+            org.cardboardpowered.impl.FabricPluginChannels.receive((ServerGamePacketListenerImpl) (Object) this, payload);
+        }
+    }
+
     @Inject(method = "switchToConfig", at = @At("HEAD"), cancellable = true)
     private void cardboard$ignoreDuplicateConfiguration(CallbackInfo ci) {
         if (this.waitingForSwitchToConfig) ci.cancel();
