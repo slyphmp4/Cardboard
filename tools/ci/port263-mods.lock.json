@@ -1,24 +1,26 @@
 {
-  "minecraft": "26.4",
+  "minecraft": "26.4.1",
   "loader": "0.20.1",
-  "fabric_api_sha256": "789eaeb483dc47eb26946550e3df675c44051d92f7c5d1658a585e9c5fcc29a7",
+  "fabric_api_sha256": "f12968c58ba86ada3840f3cab59db7e695974498b7aa85f7b8c759201a1f977b",
   "installer": "1.1.2",
   "performance": [
     {
       "name": "Lithium",
-      "version": "mc26.4-0.27.0-fabric",
-      "metadata": "https://api.modrinth.com/v2/version/TeGISspc",
-      "url": "https://cdn.modrinth.com/data/gvQqBUqZ/versions/TeGISspc/lithium-fabric-0.27.0%2Bmc26.4.jar",
-      "file": "lithium-fabric-0.27.0+mc26.4.jar",
-      "sha512": "1d0913abd81d71841010208f813e9c641a3072ee85a28f2fedc10138ac83d4a395270b624f7157431d31f73bfe2207c367ac82aa436963a62c0e69ed40ede0d6"
+      "version": "mc26.4-0.27.1-fabric",
+      "metadata": "https://api.modrinth.com/v2/version/8yeb3Imo",
+      "url": "https://cdn.modrinth.com/data/gvQqBUqZ/versions/8yeb3Imo/lithium-fabric-0.27.1%2Bmc26.4.jar",
+      "file": "lithium-fabric-0.27.1+mc26.4.jar",
+      "sha512": "fa48f8b2626f7186eb8764dd29e946f489e0b158696e69e1626a204b0036d1d95964f50f774ab18097ed4b71ffeafd6b9d1b1fb8ca10eaa1eec10d1ca2b2599a"
     },
     {
       "name": "C2ME (alpha)",
-      "version": "0.4.2-alpha.0.159+26.4",
-      "metadata": "https://api.modrinth.com/v2/version/2OBXCS1e",
-      "url": "https://cdn.modrinth.com/data/VSNURh3q/versions/2OBXCS1e/c2me-fabric-mc26.4-0.4.2-alpha.0.159.jar",
-      "file": "c2me-fabric-mc26.4-0.4.2-alpha.0.159.jar",
-      "sha512": "cd15c4396b1b947ce2979df2f17afee6fa7e40135ceb8268451b20bfd46432a4736860865da166a7acca41f234b1fe77016a2ff9d177124e54586791487dc4ae"
+      "version": "0.4.2-alpha.0.175+26.4.1",
+      "metadata": "https://api.modrinth.com/v2/version/vzQuYLE3",
+      "url": "https://cdn.modrinth.com/data/VSNURh3q/versions/vzQuYLE3/c2me-fabric-mc26.4.1-0.4.2-alpha.0.175.jar",
+      "file": "c2me-fabric-mc26.4.1-0.4.2-alpha.0.175.jar",
+      "sha512": "d22b27eff03d3350028de4b85aa8df7e16e93653333af8230b9a1e65a01ccfe22ba529c6ee96dcd7711873f400d79f9de2af0981f8f6902e7197b5d9e3c02af0"
     }
-  ]
+  ],
+  "protocol": 779,
+  "world_version": 5141
 }

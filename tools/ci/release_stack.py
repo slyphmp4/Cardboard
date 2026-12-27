@@ -190,7 +190,7 @@ def run(root, profile):
                           else 'CLOVERGRAVES_COMPAT_SELFTEST_PASS')
                 if log.count(marker) != 1:
                     raise AssertionError('CloverGraves lifecycle probe failed')
-            if profile == 'carpet' and 'carpet 26.4' not in log:
+            if profile == 'carpet' and 'carpet 26.4.1+v261219' not in log:
                 raise AssertionError('Carpet was not loaded')
             harness.verify_console_log(console)
             with velocity(root, phase) if profile == 'velocity' else nullcontext():

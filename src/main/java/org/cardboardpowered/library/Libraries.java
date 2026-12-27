@@ -18,15 +18,15 @@ public class Libraries {
 	 */
 	public static List<Library> getLibraries() {
         // TODO: Keep Adventure version in check
-        String adventureVersion = "5.2.0"; // Paper 26.4 build 64 BOM
+        String adventureVersion = "5.2.0"; // Paper 26.4.1 build 91 BOM
 
         // Paper API
         //Library paperApi = Library.of("io.papermc", "paper-api", "1.21.11-R0.1-20260120.191825-59")
         //		.withSha1("223f4b673a6cefe155849a18d7a82b422bf45335")
         //		.overrideRepo("https://repo.papermc.io/repository/maven-snapshots/");
         
-        Library paperApi = Library.of("io.papermc.paper", "paper-api", "26.4.build.64-alpha")
-                .withSha256("fdd57dd886a0d7b74df3b59bb7481fc64fb3437e0f4d5ecc5af9cbab9655ce9c")
+        Library paperApi = Library.of("io.papermc.paper", "paper-api", "26.4.1.build.91-beta")
+                .withSha256("76b12a8552568d74d4f65457feca6f8fa7ab4018b9109878701b7ff8d22d3817")
         		.overrideRepo("https://repo.papermc.io/repository/maven-public/");
 
         List<Library> libraries = List.of(

@@ -171,8 +171,7 @@ configurations.all {
 }
 
 // Paper-API
-def PAPER_VER_A = "26.4.build.64-alpha"
-def PAPER_VER_B = "26.4.build.64-alpha"
+def PAPER_VER_B = project.paper_version
 
 def PAPER_API_VER = "io.papermc.paper:paper-api:" + PAPER_VER_B
 
@@ -378,7 +377,9 @@ def compileICommonWorld = tasks.register('compileICommonWorld', JavaCompile) {
     options.compilerArgs.add('-proc:none')
 }
 def iCommon264 = tasks.register('iCommon264', Jar) {
-    archiveFileName = 'iCommon-Fabric-26.4.jar'
+    def game = project.minecraft_version
+    inputs.property 'minecraft_version', game
+    archiveFileName = "iCommon-Fabric-${game}.jar"
     destinationDirectory = layout.buildDirectory.dir('intermediates/icommon')
     duplicatesStrategy = DuplicatesStrategy.FAIL
     preserveFileTimestamps = false
@@ -386,7 +387,11 @@ def iCommon264 = tasks.register('iCommon264', Jar) {
     from(zipTree(iCommonBase)) {
         exclude 'META-INF/MANIFEST.MF', 'me/isaiah/common/mixin/R1_21/MixinWorld_18.class'
         filesMatching('fabric.mod.json') {
-            filter { line -> line.replace('0.0.0+26.2', '0.0.0+26.4.cardboard').replace('26.2', '26.4') }
+            filter { line ->
+                if (line.trim().startsWith('"minecraft":')) return '    "minecraft": "' + game + '"'
+                line.replace('0.0.0+26.2', "0.0.0+${game}.cardboard")
+                    .replace('iCommonLib 26.2', "iCommonLib ${game}")
+            }
         }
     }
     from(compileICommonWorld.flatMap { it.destinationDirectory })
@@ -446,7 +451,7 @@ publishing {
     //publications {
     //    mavenJava(MavenPublication) {
 	//		groupId = 'io.papermc.paper'
-    //        artifactId = PAPER_VER_A
+    //        artifactId = "paper-api"
 	//		version = PAPER_VER_B
 	//		artifact file("repos/tempp/paper-api-" + PAPER_VER_B + ".jar")
     //    }
@@ -481,7 +486,7 @@ if (project.hasProperty('integratedSmoke')) {
     }
     if (project.hasProperty('lanSmoke')) {
         repositories { maven { url = 'https://api.modrinth.com/maven' } }
-        dependencies { runtimeOnly 'maven.modrinth:Vebnzrzj:PAvmRw2e' } // LuckPerms Fabric 5.5.95 for 26.4
+        dependencies { runtimeOnly 'maven.modrinth:Vebnzrzj:gErlpuEF' } // LuckPerms Fabric 5.5.98 for 26.4.1
     }
     loom {
         mods {

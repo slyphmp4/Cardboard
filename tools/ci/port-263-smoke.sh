@@ -3,7 +3,9 @@ set -euo pipefail
 
 ./gradlew compileJava --no-daemon
 cache="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/modules-2/files-2.1"
-paper_api=$(find "$cache/io.papermc.paper/paper-api/26.4.build.64-alpha" -name '*.jar' -print -quit)
+paper_version=$(awk -F= '/^[[:space:]]*paper_version=/ { print $2 }' gradle.properties)
+test -n "$paper_version"
+paper_api=$(find "$cache/io.papermc.paper/paper-api/$paper_version" -name "paper-api-$paper_version.jar" -print -quit)
 adventure=$(find "$cache/net.kyori" -name '*.jar' -print | paste -sd: -)
 bungee=$(find "$cache/net.md-5/bungeecord-chat" -name '*.jar' -print -quit)
 annotations=$(find "$cache/org.jetbrains/annotations" -name '*.jar' -print -quit)
@@ -59,7 +61,7 @@ for _ in $(seq 1 240); do
   sleep 1
 done
 if [[ "$result" != pass ]]; then
-  echo "::error::Minecraft 26.4 API smoke failed: $result"
+  echo "::error::Minecraft 26.4.1 API smoke failed: $result"
   tail -n 200 "$log"
   exit 1
 fi

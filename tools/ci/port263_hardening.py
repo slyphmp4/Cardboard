@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Production-JAR 26.4 regression gate, including a real independent Fabric mod.
+"""Production-JAR 26.4.1 regression gate, including a real independent Fabric mod.
 
 Run after building Cardboard, tools/port263-fixture and the compat/torture plugins.
 The workload driver is the existing Linux STATUS/heap harness, not player bots.
@@ -32,7 +32,7 @@ OPTIONAL_COMPAT_WARNING_RE = re.compile(
 def download(url, target, algorithm=None, digest=None):
     target = Path(target)
     if not target.exists():
-        request = urllib.request.Request(url, headers={'User-Agent': 'Cardboard-26.4-compatibility-CI/1.0'})
+        request = urllib.request.Request(url, headers={'User-Agent': 'Cardboard-compatibility-CI/1.0'})
         # A transient CDN or artifact-service failure must not abort the suite
         # on the first attempt. Never retry a checksum mismatch or a permanent HTTP error.
         for attempt in range(5):
