@@ -22,5 +22,47 @@
     }
   ],
   "protocol": 779,
-  "world_version": 5141
+  "world_version": 5141,
+  "hybrid": [
+    {
+      "name": "ferritecore",
+      "version": "9.0.0",
+      "metadata": "https://api.modrinth.com/v2/version/d5ddUdiB",
+      "url": "https://cdn.modrinth.com/data/uXXizFIs/versions/d5ddUdiB/ferritecore-9.0.0-fabric.jar",
+      "file": "ferritecore-9.0.0-fabric.jar",
+      "sha512": "d81fa97e11784c19d42f89c2f433831d007603dd7193cee45fa177e4a6a9c52b384b198586e04a0f7f63cd996fed713322578bde9a8db57e1188854ae5cbe584"
+    },
+    {
+      "name": "scalablelux",
+      "version": "0.3.0-alpha.0.11+26.4.1",
+      "metadata": "https://api.modrinth.com/v2/version/L9ECf5wf",
+      "url": "https://cdn.modrinth.com/data/Ps1zyz6x/versions/L9ECf5wf/ScalableLux-fabric-mc26.4.1-0.3.0-alpha.0.11-all.jar",
+      "file": "ScalableLux-fabric-mc26.4.1-0.3.0-alpha.0.11-all.jar",
+      "sha512": "71f15fe2fa1227298a53c0c844fce034b355cd101c8dee0edc111b589e1ed876a3b71012767b14acedb62942b45458d124b7fa2ae4533c41985000efffa2eaf3"
+    },
+    {
+      "name": "alternate-current",
+      "version": "1.9.0",
+      "metadata": "https://api.modrinth.com/v2/version/oqoFJCjs",
+      "url": "https://cdn.modrinth.com/data/r0v8vy1s/versions/oqoFJCjs/alternate-current-mc26.4-1.9.0.jar",
+      "file": "alternate-current-mc26.4-1.9.0.jar",
+      "sha512": "a03bf7b7e301f791c2b21a08e2fb7e7d66068d82f9216bcb21a151db484a684ded883bcdfae8b742a92b42f63d8bc1c9a4bcfd29079b23be90cd331494d4ea94"
+    },
+    {
+      "name": "lithostitched",
+      "version": "2.0.9",
+      "metadata": "https://api.modrinth.com/v2/version/acSsBxLl",
+      "url": "https://cdn.modrinth.com/data/XaDC71GB/versions/acSsBxLl/lithostitched-2.0.9-fabric-26.4.jar",
+      "file": "lithostitched-2.0.9-fabric-26.4.jar",
+      "sha512": "85564fbe01ad5e47bd2dbaceb6a0306ee7ff51af09d183a0f6779d6b4d6764bc32ce44abe58cec2f982c86c23b4a3bfdb0a97800e36f0075e93c4cfd9391eeb2"
+    },
+    {
+      "name": "terralith",
+      "version": "3.0.0+26.4",
+      "metadata": "https://api.modrinth.com/v2/version/yyBrw40Z",
+      "url": "https://cdn.modrinth.com/data/8oi3bsk5/versions/yyBrw40Z/Terralith-v3.0.0%2B26.4-Fabric.jar",
+      "file": "Terralith-v3.0.0+26.4-Fabric.jar",
+      "sha512": "287b262164ebb2e98f21a2daa24ec5fe50340e11454ae19b900bce13c95e8ced3b79cc624959a5b58e49f92e1f7e211a729910efd7701cb55ba63b4e0a028753"
+    }
+  ]
 }

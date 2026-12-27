@@ -316,7 +316,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        stack: [clover, clover-graves-2.2, carpet, velocity]
+        stack: [clover, clover-graves-2.2, carpet, velocity, hybrid, hybrid-c2me]
     needs: cardboard
     runs-on: ubuntu-24.04
     timeout-minutes: 20

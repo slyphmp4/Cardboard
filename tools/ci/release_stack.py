@@ -150,11 +150,33 @@ announce-proxy-commands = false
         raise AssertionError(f'Expected {expected} backend connection attempts through Velocity')
 
 
+def provision_hybrid(root, with_c2me):
+    # Identical generator, seed, Bukkit stack and mods on both sides.
+    properties = root / 'server.properties'
+    lines = [line for line in properties.read_text().splitlines()
+             if not line.startswith(('level-type=', 'generator-settings='))]
+    properties.write_text('\n'.join(lines + ['level-type=minecraft:normal', '']))
+    mods = list(harness.LOCK['hybrid'])
+    mods.extend(mod for mod in harness.LOCK['performance']
+                if with_c2me or not mod['name'].startswith('C2ME'))
+    for mod in mods:
+        harness.download(mod['url'], root / 'mods' / mod['file'], 'sha512', mod['sha512'])
+        print('HYBRID_MOD', mod['name'], mod['version'], mod['sha512'], flush=True)
+    return {mod['name'].split()[0].lower() for mod in mods}
+
+
 def run(root, profile):
+    hybrid = profile in ('hybrid', 'hybrid-c2me')
+    with_c2me = profile == 'hybrid-c2me'
+    checks = 'performance' if with_c2me else 'stock'
+    if hybrid:
+        profile = 'clover'
     legacy_graves = profile == 'clover-graves-2.2'
     if legacy_graves:
         profile = 'clover'
     launcher = client.provision(root, 'cardboard')
+    if hybrid:
+        expected_mods = provision_hybrid(root, with_c2me)
     (root / 'plugins').mkdir(exist_ok=True)
     shutil.copyfile(client.FIXTURES / 'CardboardReleaseProbe.jar', root / 'plugins/CardboardReleaseProbe.jar')
     args = ['-Dcardboard.testStack=' + profile]
@@ -180,6 +202,12 @@ def run(root, profile):
         try:
             time.sleep(5)
             log = console.read_text(errors='replace')
+            if hybrid:
+                loaded = {line.split()[1] for line in log.splitlines()
+                          if line.strip().startswith('- ') and len(line.split()) >= 3}
+                if expected_mods - loaded or ('c2me' in loaded) != with_c2me:
+                    raise AssertionError(f'Hybrid mods missing or wrong C2ME profile: {expected_mods - loaded}')
+                print('HYBRID_MODS_ACTIVE', phase, sorted(expected_mods), flush=True)
             if profile == 'clover':
                 for name in PLUGINS:
                     if log.count(f'Enabling {name} v') != 1:
@@ -192,7 +220,7 @@ def run(root, profile):
                     raise AssertionError('CloverGraves lifecycle probe failed')
             if profile == 'carpet' and 'carpet 26.4.1+v261219' not in log:
                 raise AssertionError('Carpet was not loaded')
-            harness.verify_console_log(console)
+            harness.verify_console_log(console, checks)
             with velocity(root, phase) if profile == 'velocity' else nullcontext():
                 if profile != 'velocity':
                     asyncio.run(asyncio.wait_for(client.ping(), 12))
@@ -231,7 +259,7 @@ def run(root, profile):
                     print(line, flush=True)
         finally:
             harness.stop(server, output)
-        harness.verify_console_log(console)
+        harness.verify_console_log(console, checks)
         if profile == 'clover':
             stopped = console.read_text(errors='replace')
             for name in PLUGINS:
