@@ -44,15 +44,74 @@ async def ping():
         await writer.wait_closed()
 
 
+def login_intention(protocol, port):
+    host = b'127.0.0.1'
+    body = (b'\x00' + status.encode_varint(protocol) + status.encode_varint(len(host))
+            + host + port.to_bytes(2, 'big') + b'\x02')
+    return status.encode_varint(len(body)) + body
+
+
+async def login_response(reader, expected_id):
+    length = await status.read_varint(reader)
+    if not 1 <= length <= 65536:
+        raise AssertionError(f'Unexpected login response length {length}')
+    packet = asyncio.StreamReader()
+    packet.feed_data(await reader.readexactly(length))
+    packet.feed_eof()
+    if await status.read_varint(packet) != expected_id:
+        raise AssertionError(f'Expected login packet {expected_id}')
+    return packet
+
+
+async def verify_proxy_required():
+    # A regular client connecting directly to the isolated Velocity backend
+    # must be disconnected during handshake, before Login Start.
+    backend = 25591
+    reader, writer = await asyncio.open_connection('127.0.0.1', backend)
+    try:
+        writer.write(login_intention(harness.LOCK['protocol'], backend))
+        await writer.drain()
+        packet = await login_response(reader, 0)
+        reason = json.loads(await packet.readexactly(await status.read_varint(packet)))
+        text = reason.get('text') if isinstance(reason, dict) else reason
+        if text != 'This server requires valid proxy forwarding.' or not packet.at_eof():
+            raise AssertionError(f'Unexpected direct backend response {reason}')
+        if await reader.read(1):
+            raise AssertionError('Proxy-only backend kept the direct session open')
+        print('PROXY_REQUIRED_PASS', flush=True)
+    finally:
+        writer.close()
+        await writer.wait_closed()
+
+
+async def expect_authentication():
+    # Check only the first server response. CI has no account credentials
+    # and never submits a session or completes the key exchange.
+    reader, writer = await asyncio.open_connection('127.0.0.1', PORT)
+    try:
+        writer.write(login_intention(harness.LOCK['protocol'], PORT))
+        name = b'DirectGuest'
+        hello = b'\x00' + status.encode_varint(len(name)) + name + uuid.uuid4().bytes
+        writer.write(status.encode_varint(len(hello)) + hello)
+        await writer.drain()
+        packet = await login_response(reader, 1)
+        await packet.readexactly(8)  # salt
+        server_id = await packet.readexactly(await status.read_varint(packet))
+        public_key = await packet.readexactly(await status.read_varint(packet))
+        if not server_id or not public_key or await packet.read() != b'\x01':
+            raise AssertionError('Server did not request online authentication')
+        print('ONLINE_AUTH_REQUEST_PASS', flush=True)
+    finally:
+        writer.close()
+        await writer.wait_closed()
+
+
 async def reject_previous_protocol():
     # Send just a 26.4 login intention to the isolated server. The first reply
     # must be the native incompatible-version disconnect, before any login data.
     reader, writer = await asyncio.open_connection('127.0.0.1', PORT)
     try:
-        host = b'127.0.0.1'
-        body = (b'\x00' + status.encode_varint(778) + status.encode_varint(len(host))
-                + host + PORT.to_bytes(2, 'big') + b'\x02')
-        writer.write(status.encode_varint(len(body)) + body)
+        writer.write(login_intention(778, PORT))
         await writer.drain()
         reply = await status.read_status_response(reader)
         if reply.get('translate') != 'multiplayer.disconnect.incompatible' or harness.LOCK['minecraft'] not in str(reply):
@@ -139,6 +198,23 @@ def wait_for_server_command_loop(directory):
     print('DIRECT_COMMAND_LOOP_READY', flush=True)
 
 
+def check_online(directory):
+    launcher = provision(directory, 'cardboard')
+    properties = directory / 'server.properties'
+    properties.write_text(properties.read_text().replace('online-mode=false', 'online-mode=true'))
+    server, output = harness.start(directory, 'online', shutil.which('java'), launcher)
+    try:
+        wait_for_server_command_loop(directory)
+        asyncio.run(asyncio.wait_for(expect_authentication(), 12))
+        asyncio.run(asyncio.wait_for(ping(), 12))
+    finally:
+        harness.stop(server, output)
+    log = directory / 'console-online.log'
+    harness.verify_console_log(log)
+    if 'logged in with entity id' in log.read_text():
+        raise AssertionError('Unauthenticated guest entered the world')
+
+
 def run(profile):
     directory = ROOT / 'build/direct-client' / profile
     console = directory / 'console-join.log'
@@ -190,6 +266,7 @@ def run(profile):
 
 
 if __name__ == '__main__':
+    check_online(ROOT / 'build/direct-client/online')
     for profile in PROFILES:
         print('DIRECT_PROFILE', profile, flush=True)
         try:

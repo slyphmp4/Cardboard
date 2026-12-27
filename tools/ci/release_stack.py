@@ -223,6 +223,8 @@ def run(root, profile):
             if profile == 'carpet' and 'carpet 26.4.1+v261219' not in log:
                 raise AssertionError('Carpet was not loaded')
             harness.verify_console_log(console, checks)
+            if profile == 'velocity':
+                asyncio.run(asyncio.wait_for(client.verify_proxy_required(), 12))
             with velocity(root, phase) if profile == 'velocity' else nullcontext():
                 if profile != 'velocity':
                     asyncio.run(asyncio.wait_for(client.ping(), 12))
