@@ -25,8 +25,17 @@ def fingerprint(root):
 def wait_for_rain(directory, phase):
     if (directory / 'check-patch').exists():
         log = directory / f'console-{phase}.log'
-        current.wait_until(lambda: 'PATCH_RAIN_PASS' in log.read_text(errors='replace'), 45,
-                           'Server did not confirm both roof and open-sky controls')
+
+        def checked():
+            output = log.read_text(errors='replace')
+            if 'AssertionError' in output or 'Encountered an unexpected exception' in output:
+                raise AssertionError(f'Weather control failed on {phase}\n' + '\n'.join(output.splitlines()[-40:]))
+            return 'PATCH_RAIN_PASS' in output
+
+        current.wait_until(checked, 45, 'Server did not confirm both roof and open-sky controls')
+        for line in log.read_text(errors='replace').splitlines():
+            if 'PATCH_WEATHER ' in line:
+                print(phase, line, flush=True)
 
 
 def verify_control(directory, phase):
