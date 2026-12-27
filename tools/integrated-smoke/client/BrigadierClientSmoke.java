@@ -140,7 +140,7 @@ final class BrigadierClientSmoke {
             if (method.getName().equals("player")) syntax(() -> type.parse(new StringReader("@e[limit=1]"), context));
             count++;
         }
-        require(count >= 41 && factories.getChildren().size() == count, "Client argument factory count differs from API");
+        require(count >= 44 && factories.getChildren().size() == count, "Client argument factory count differs from API");
         require(net.minecraft.commands.arguments.SerializableArgument.unwrapOrThrow(((ArgumentCommandNode<?, ?>) root.getChild("converted").getChild("value")).getType()).getClass().getSimpleName().equals("UuidArgument"), "Converted UUID was sent as a string");
         require(net.minecraft.commands.arguments.SerializableArgument.unwrapOrThrow(((ArgumentCommandNode<?, ?>) root.getChild("message").getChild("value")).getType()).getClass().getSimpleName().equals("MessageArgument"), "Message signing metadata was lost");
         return count;

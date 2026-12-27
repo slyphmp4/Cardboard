@@ -84,7 +84,7 @@ public final class BrigadierArgumentProbes {
                     failures.add(method.getName() + ": " + cause);
                 }
             }
-            require(count >= 41 && failures.isEmpty(), "Factories=" + count + ", failures=" + failures);
+            require(count >= 44 && failures.isEmpty(), "Factories=" + count + ", failures=" + failures);
         });
         check.accept("brigadier-values-ranges-and-validation", () -> {
             require(parse(ArgumentTypes.pattern("[a-z]+"), "paper").equals("paper"), "Pattern lost input");

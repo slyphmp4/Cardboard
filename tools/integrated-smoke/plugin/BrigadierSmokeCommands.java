@@ -122,7 +122,7 @@ final class BrigadierSmokeCommands {
                 this.factories++;
             } catch (ReflectiveOperationException failure) { throw new IllegalStateException("Cannot register native argument " + method, failure); }
         }
-        require(this.factories >= 41, "Argument factory table is incomplete");
+        require(this.factories >= 44, "Argument factory table is incomplete");
         root.then(factoryRoot);
         commands.register(root.build(), "Disposable native Brigadier client fixture");
     }
