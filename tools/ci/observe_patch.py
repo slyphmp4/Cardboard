@@ -58,7 +58,12 @@ def observe(profile):
                 raise AssertionError('Monster arrived outside the configured window: ' + line)
         if opens != 2:
             raise AssertionError('Missing spawn limit transition')
+    surfaces = []
     for visit, old in [(1, 'true'), (2, 'false')]:
+        marker = f'MAP_SURFACE_PASS round={visit} colors='
+        colors, = [line.split(marker)[1] for line in lines if marker in line]
+        surfaces.append(colors)
+        print('MAP_SURFACE_PASS', profile, visit, colors, flush=True)
         prefix = f'SPAWN_OBSERVED round={visit} old={old} '
         seen = [line for line in lines if prefix in line]
         if not seen:
@@ -69,6 +74,7 @@ def observe(profile):
         events = {line.split(' id=')[-1] for line in lines if 'NATURAL_BUKKIT ' in line}
         print('NATURAL_EVENT_COVERAGE', profile, len(events & accepted), 'of', len(accepted), flush=True)
         print('MIGRATED_MAP_CLIENT_PASS sessions=2', flush=True)
+    return surfaces
 
 
 if __name__ == '__main__':
@@ -76,7 +82,9 @@ if __name__ == '__main__':
     mods = client.CLIENT / 'run-fixture/mods'
     mods.mkdir(parents=True, exist_ok=False)
     shutil.copyfile(client.FIXTURES / 'cardboard-port263-fixture-1.0.0.jar', mods / 'fixture.jar')
-    for name in ('fabric', 'cardboard', 'limited-c2me'):
-        observe(name)
+    control = observe('fabric')
+    for name in ('cardboard', 'limited-c2me'):
+        if observe(name) != control:
+            raise AssertionError(f'Native surface color changes differ from Fabric in {name}')
     if fingerprint(BASE / 'original') != expected:
         raise AssertionError('Guest observations modified the old backup')

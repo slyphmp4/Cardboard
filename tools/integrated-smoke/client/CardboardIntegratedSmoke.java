@@ -34,6 +34,7 @@ public final class CardboardIntegratedSmoke implements ClientModInitializer {
     private int world;
     private CompletableFuture<Void> verification;
     private CompletableFuture<Boolean> guestReady;
+    private CompletableFuture<Integer> lanMap;
     private Throwable clientProbeFailure;
     private Plugin previousPlugin;
     private Object previousRegistry;
@@ -145,7 +146,15 @@ public final class CardboardIntegratedSmoke implements ClientModInitializer {
                     verification = CompletableFuture.runAsync(PlayerStateSmoke::poll, client.getSingleplayerServer());
                     return;
                 }
+                lanMap = CompletableFuture.supplyAsync(() -> LanMapSmoke.send(world), client.getSingleplayerServer());
+                stage = 7;
+            } else if (stage == 7 && lanMap.isDone()) {
+                int id = lanMap.join();
+                if (!LanMapSmoke.received(client, id, false, world)) return;
+                Files.writeString(EXCHANGE.resolve("map-" + world), Integer.toString(id));
                 Files.writeString(EXCHANGE.resolve("verified-" + world), "PASS");
+                stage = 9;
+            } else if (stage == 9) {
                 if (Files.exists(EXCHANGE.resolve("left-" + world))) closeWorld(client);
             } else if (stage == 8) {
                 require(System.nanoTime() < restartDeadline, "Integrated restart API did not stop its world");
