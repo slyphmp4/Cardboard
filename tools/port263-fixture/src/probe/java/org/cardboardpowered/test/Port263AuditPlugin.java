@@ -346,6 +346,8 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
     }
 
     private void verifyLoaded(World world) {
+        check("server-payload-codecs", () -> Class.forName("org.cardboardpowered.test.PayloadProbe")
+                .getMethod("verify").invoke(null));
         check("absent-chunk-query", () -> {
             require(!world.isChunkGenerated(1_000_001, 1_000_001), "Absent chunk reported generated");
             require(!world.loadChunk(1_000_001, 1_000_001, false), "Missing chunk loaded without generation");
