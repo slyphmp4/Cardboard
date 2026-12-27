@@ -3,7 +3,7 @@ name: Cardboard 26.3 load reference
 on:
   workflow_dispatch:
   push:
-    branches: [ver/26.4]
+    branches: [ver/26.4.1]
     paths:
       - .github/workflows/port-263-baseline.yml
       - tools/ci/port263_baseline.py

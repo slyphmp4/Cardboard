@@ -3,10 +3,10 @@ name: Cardboard CI
 on:
   pull_request:
     branches:
-      - ver/26.4
+      - ver/26.4.1
   push:
     branches:
-      - ver/26.4
+      - ver/26.4.1
   workflow_dispatch:
 
 permissions:
@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   paper-ray-reference:
-    name: Paper 26.4 public API reference
+    name: Paper 26.4.1 public API reference
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -101,10 +101,10 @@ jobs:
           if-no-files-found: ignore
 
   world-upgrade:
-    name: Modded world upgrade 26.3 to 26.4 and rollback
+    name: Modded world upgrades from 26.3 and 26.4 with rollback
     needs: cardboard
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -120,7 +120,7 @@ jobs:
           artifact-ids: ${{ needs.cardboard.outputs.jar_id }}
           merge-multiple: true
           path: build/libs
-      - name: Verify binary and build 26.4 fixtures
+      - name: Verify binary and build 26.4.1 fixtures
         env:
           EXPECTED_SHA: ${{ needs.cardboard.outputs.jar_sha }}
         run: |
@@ -130,15 +130,30 @@ jobs:
           ./gradlew -p tools/port263-fixture build --no-daemon --max-workers=2
           ./gradlew -p tools/compatibility/plugin build --no-daemon --max-workers=2
           ./gradlew -p tools/torture/plugin build --no-daemon --max-workers=2
+      - name: Build pinned Minecraft 26.4 control
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: previous
+          ref: 4e40fd48931e12a1f0c49d592635f71b18cde581
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Build 26.4.3 before adding the old checkout
+        working-directory: previous
+        run: |
+          ./gradlew build --no-daemon --max-workers=2
+          echo 'd4abeadea26874406c294ef76820ee1c35dc710565e70b3794bbc7e479c0b85e  build/libs/Cardboard-26.4.3.jar' | sha256sum --check
+          for fixture in tools/port263-fixture tools/compatibility/plugin tools/torture/plugin; do
+            ./gradlew -p "$fixture" build --no-daemon --max-workers=2
+          done
       - name: Check out pinned 26.3 release separately
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          path: baseline
+          path: previous/baseline
           ref: 944000d2a13f1decccb55817484567f9d0dcc230
           persist-credentials: false
           fetch-depth: 0
       - name: Build 26.3 release and fixtures
-        working-directory: baseline
+        working-directory: previous/baseline
         run: |
           cat > "$RUNNER_TEMP/central.gradle" <<'EOF'
           def central = 'https://maven-central.storage-download.googleapis.com/maven2/'
@@ -155,7 +170,10 @@ jobs:
           for fixture in tools/port263-fixture tools/compatibility/plugin tools/torture/plugin; do
             ./gradlew --init-script "$RUNNER_TEMP/central.gradle" -p "$fixture" build --no-daemon --max-workers=2
           done
-      - name: Upgrade on a copy and verify rollback on another copy
+      - name: Retain the original 26.3 to 26.4 control
+        working-directory: previous
+        run: python3 tools/ci/world_upgrade.py
+      - name: Upgrade independent 26.3 and 26.4 snapshots to the patch and verify rollback
         run: python3 tools/ci/world_upgrade.py
       - name: Upload migration diagnostics
         if: always()
@@ -163,9 +181,13 @@ jobs:
         with:
           name: world-upgrade-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: |
-            build/world-upgrade/report.json
-            build/world-upgrade/*/console-*.log
-            build/world-upgrade/*/probe-*.json
+            previous/build/world-upgrade/report.json
+            previous/build/world-upgrade/*/console-*.log
+            previous/build/world-upgrade/*/probe-*.json
+            build/world-upgrade/*/report.json
+            build/world-upgrade/*/*/console-*.log
+            build/world-upgrade/*/*/probe-*.json
+            build/world-upgrade/*/*/*heightmaps.txt
           if-no-files-found: ignore
 
   server-operations:
@@ -214,7 +236,7 @@ jobs:
           if-no-files-found: ignore
 
   port263-runtime:
-    name: Minecraft 26.4 API runtime smoke
+    name: Minecraft 26.4.1 API runtime smoke
     needs: cardboard
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -472,16 +494,29 @@ jobs:
         uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
         with:
           cache-provider: basic
-          cache-read-only: ${{ github.ref != 'refs/heads/ver/26.4' }}
+          cache-read-only: ${{ github.ref != 'refs/heads/ver/26.4.1' }}
 
       - name: Build and test Cardboard
         run: ./gradlew clean build --no-daemon --max-workers=3 -PportDiagnostics
 
       - name: Verify access widener and required Minecraft mixin descriptors
         run: |
-          mc="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/fabric-loom/26.4/minecraft-merged.jar"
+          game=$(python3 -c 'from tools.ci.port263_hardening import LOCK; print(LOCK["minecraft"])')
+          mc="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/fabric-loom/$game/minecraft-merged.jar"
           java tools/ci/CheckAccessWidener.java "$mc"
           java tools/ci/CheckMixinTargets.java "$mc"
+
+      - name: Verify the Minecraft, Fabric, Paper and nested iCommon artifacts
+        run: python3 tools/ci/verify_port.py
+      - name: Save port evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: port-evidence-${{ github.sha }}-attempt-${{ github.run_attempt }}
+          path: |
+            build/reports/port/
+            build/test-results/test/TEST-*.xml
+          if-no-files-found: warn
 
       - name: Report test failures
         if: failure()
@@ -601,7 +636,7 @@ jobs:
           launch_deadline=$((SECONDS + 420))
           startup_deadline=0
           while :; do
-            if (( startup_deadline == 0 )) && grep -Fq 'Loading Minecraft 26.4' "$log"; then
+            if (( startup_deadline == 0 )) && grep -Eq 'Loading Minecraft 26[.]4[.]1([[:space:]]|$)' "$log"; then
               startup_deadline=$((SECONDS + 240))
               result=server-startup-timeout
               echo 'Minecraft JVM started; beginning the 240-second startup budget'
@@ -612,7 +647,7 @@ jobs:
               result=fail
               break
             fi
-            if grep -q 'Done (' "$log" && grep -Eq 'Cardboard registry .*enchantment.* registered [1-9][0-9]* entries during compose' "$log" && grep -q 'Enabling ExcellentEnchants' "$log" && grep -q 'CardboardTorture ready' "$log"; then
+            if (( startup_deadline != 0 )) && grep -q 'Done (' "$log" && grep -Eq 'Cardboard registry .*enchantment.* registered [1-9][0-9]* entries during compose' "$log" && grep -q 'Enabling ExcellentEnchants' "$log" && grep -q 'CardboardTorture ready' "$log"; then
               result=pass
               break
             fi
@@ -735,7 +770,7 @@ jobs:
         uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
         with:
           cache-provider: basic
-          cache-read-only: ${{ github.ref != 'refs/heads/ver/26.4' }}
+          cache-read-only: ${{ github.ref != 'refs/heads/ver/26.4.1' }}
 
       - name: Test reproducibility verifier
         run: >-
@@ -785,7 +820,7 @@ jobs:
         uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
         with:
           cache-provider: basic
-          cache-read-only: ${{ github.ref != 'refs/heads/ver/26.4' }}
+          cache-read-only: ${{ github.ref != 'refs/heads/ver/26.4.1' }}
 
       - name: Build and test torture plugin
         run: ./gradlew -p tools/torture/plugin clean build --no-daemon --stacktrace
