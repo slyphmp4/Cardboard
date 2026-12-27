@@ -86,7 +86,7 @@ public abstract class ServerGamePacketListenerImplMixin extends ServerCommonPack
 
     @Override public boolean cardboard$isWaitingForConfiguration() { return this.waitingForSwitchToConfig; }
 
-    @Unique private final Set<String> cardboard$pluginChannels = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    @Unique private Set<String> cardboard$pluginChannels;
     @Override public Set<String> cardboard$pluginChannels() { return this.cardboard$pluginChannels; }
 
     // Vanilla has switched to the server thread here. Fabric consumes its own
@@ -105,7 +105,8 @@ public abstract class ServerGamePacketListenerImplMixin extends ServerCommonPack
     }
 
     @Inject(method = "<init>", at = @At("TAIL"))
-    private void cardboard$clearConfigurationOrigin(CallbackInfo ci) {
+    private void cardboard$beginPlay(CallbackInfo ci) {
+        this.cardboard$pluginChannels = java.util.concurrent.ConcurrentHashMap.newKeySet();
         ((org.cardboardpowered.bridge.network.ConnectionBridge) this.connection).cardboard$setPaperReconfiguration(false);
     }
 
