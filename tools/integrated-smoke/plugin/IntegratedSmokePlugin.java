@@ -30,6 +30,7 @@ public final class IntegratedSmokePlugin extends JavaPlugin implements Listener 
 
     @Override
     public void onEnable() {
+        org.cardboardpowered.smoke.addon.ClasspathAddon.verify(getClass());
         getServer().getPluginManager().registerEvents(this, this);
         this.brigadier.install(this);
         this.dialogs.install(this);

@@ -1,6 +1,7 @@
 name: IntegratedSmoke
 main: org.cardboardpowered.smoke.plugin.IntegratedSmokePlugin
 version: 1.0.0
+paper-plugin-loader: org.cardboardpowered.smoke.loader.ClasspathProbeLoader
 api-version: '26.2'
 commands:
   smokeworld:

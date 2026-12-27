@@ -520,27 +520,34 @@ if (project.hasProperty('integratedSmoke')) {
             }
         }
     }
+    def classpathAddon = tasks.register('integratedClasspathAddonJar', Jar) {
+        archiveFileName = 'integrated-addon.jar'
+        destinationDirectory = layout.buildDirectory.dir('integrated-smoke')
+        from sourceSets.integratedSmokePlugin.output
+        include '**/addon/**'
+    }
     def fixtureJar = tasks.register('integratedSmokePluginJar', Jar) {
         archiveFileName = 'integrated-smoke-plugin.jar'
         destinationDirectory = layout.buildDirectory.dir('integrated-smoke')
         from sourceSets.integratedSmokePlugin.output
-        exclude '**/bootstrap/**', 'paper-plugin.yml'
+        exclude '**/bootstrap/**', '**/addon/**', 'paper-plugin.yml'
     }
     def bootstrapFixtureJar = tasks.register('integratedSmokePaperPluginJar', Jar) {
         archiveFileName = 'integrated-bootstrap-plugin.jar'
         destinationDirectory = layout.buildDirectory.dir('integrated-smoke')
         from sourceSets.integratedSmokePlugin.output
-        include '**/bootstrap/**', 'paper-plugin.yml'
+        include '**/bootstrap/**', '**/loader/**', 'paper-plugin.yml'
     }
     tasks.named('runClient') {
         classpath sourceSets.integratedSmoke.output
-        dependsOn tasks.named('integratedSmokeClasses'), fixtureJar, bootstrapFixtureJar
+        dependsOn tasks.named('integratedSmokeClasses'), fixtureJar, bootstrapFixtureJar, classpathAddon
         doFirst {
             copy {
                 from fixtureJar
                 from bootstrapFixtureJar
                 into layout.projectDirectory.dir('run-integrated-smoke/plugins')
             }
+            copy { from classpathAddon; into layout.projectDirectory.dir('run-integrated-smoke/fixture-libs') }
             file('run-integrated-smoke/options.txt').text = 'renderDistance:2\nsimulationDistance:5\nmaxFps:30\nenableVsync:false\nonboardAccessibility:false\n'
         }
     }
@@ -550,7 +557,7 @@ if (project.hasProperty('integratedSmoke')) {
         tasks.register('prepareIntegratedLanSmoke') {
             // Resolve the same Loom prerequisites without running either blocking JavaExec task.
             dependsOn { ['runClient', 'runSmokeGuest', 'runLuckPermsServer'].collectMany { tasks.named(it).get().taskDependencies.getDependencies(tasks.named(it).get()) } }
-            dependsOn fixtureJar, bootstrapFixtureJar, tasks.named('integratedSmokeClasses')
+            dependsOn fixtureJar, bootstrapFixtureJar, classpathAddon, tasks.named('integratedSmokeClasses')
             doLast {
                 def hostDir = file('run-integrated-smoke')
                 def guestDir = file('run-integrated-guest')
@@ -558,6 +565,9 @@ if (project.hasProperty('integratedSmoke')) {
                 [hostDir, guestDir].each { dir ->
                     dir.mkdirs()
                     new File(dir, 'options.txt').text = 'renderDistance:2\nsimulationDistance:5\nmaxFps:15\nenableVsync:false\nonboardAccessibility:false\n'
+                }
+                [hostDir, serverDir].each { dir ->
+                    copy { from classpathAddon; into new File(dir, 'fixture-libs') }
                 }
                 copy { from fixtureJar; from bootstrapFixtureJar; into new File(hostDir, 'plugins') }
                 copy { from fixtureJar; into new File(serverDir, 'plugins') }

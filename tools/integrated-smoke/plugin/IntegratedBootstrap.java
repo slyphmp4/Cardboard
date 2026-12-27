@@ -7,6 +7,7 @@ import io.papermc.paper.registry.event.RegistryEvents;
 public final class IntegratedBootstrap implements PluginBootstrap {
     @Override
     public void bootstrap(BootstrapContext context) {
+        org.cardboardpowered.smoke.addon.ClasspathAddon.verify(getClass());
         increment("cardboard.smoke.bootstrap.count");
         context.getLifecycleManager().registerEventHandler(RegistryEvents.ENCHANTMENT.compose(), event -> {
             increment("cardboard.smoke.compose.count");

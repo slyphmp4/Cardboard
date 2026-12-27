@@ -2,4 +2,5 @@ name: IntegratedBootstrap
 main: org.cardboardpowered.smoke.bootstrap.IntegratedBootstrapPlugin
 bootstrapper: org.cardboardpowered.smoke.bootstrap.IntegratedBootstrap
 version: 1.0.0
+loader: org.cardboardpowered.smoke.loader.ClasspathProbeLoader
 api-version: '26.2'
