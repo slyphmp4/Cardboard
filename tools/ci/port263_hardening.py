@@ -217,6 +217,23 @@ def prepare(directory, stack):
     return Rcon(25590, password)
 
 
+def startup_threads(directory, phase, process):
+    """Keep two JVM snapshots when a worker fails or startup stalls."""
+    for index in (1, 2):
+        if process.poll() is not None:
+            break
+        path = directory / f'threads-{phase}-{index}.log'
+        try:
+            with path.open('w') as stream:
+                subprocess.run(['jcmd', str(process.pid), 'Thread.print', '-l'], stdout=stream,
+                               stderr=subprocess.STDOUT, timeout=10, check=True)
+        except (OSError, subprocess.SubprocessError) as error:
+            print(f'Could not capture {path.name}: {error}', flush=True)
+            break
+        if index == 1:
+            time.sleep(2)
+
+
 def start(directory, phase, java, launcher='fabric-server-launch.jar', *, jvm_args=()):
     output = (directory / f'console-{phase}.log').open('w', encoding='utf-8')
     process = subprocess.Popen([java, '-Xms512m', '-Xmx2G', '-XX:NativeMemoryTracking=summary',
@@ -239,6 +256,8 @@ def start(directory, phase, java, launcher='fabric-server-launch.jar', *, jvm_ar
     except BaseException:
         # Startup failed. 26.4 rejects console commands before readiness.
         try:
+            if process.poll() is None:
+                startup_threads(directory, phase, process)
             if process.poll() is None:
                 process.terminate()
                 try:

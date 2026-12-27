@@ -173,36 +173,49 @@ def check_hybrid_mods(log, expected, with_c2me):
     return loaded
 
 
+def cold_start(folder, launcher, all_mods, expected, profile):
+    server, output = harness.start(folder, 'generation', shutil.which('java'), launcher)
+    try:
+        client.wait_for_server_command_loop(folder)
+    finally:
+        harness.stop(server, output)
+    log = folder / 'console-generation.log'
+    harness.verify_console_log(log)
+    loaded = check_hybrid_mods(log.read_text(errors='replace'), expected, False)
+    if (loaded & all_mods) != expected or ('cardboard' in loaded) != (profile == 'cardboard'):
+        raise AssertionError('Incorrect generation profile')
+    if not (folder / 'audit-world/level.dat').is_file():
+        raise AssertionError('No saved world')
+
+
 def generation_controls(root):
     """Isolate early world generation from Bukkit plugins and the C2ME scheduler."""
     launcher = client.provision(root, 'cardboard')
-    expected = provision_hybrid(root, False)
+    all_mods = provision_hybrid(root, False)
+    files = {mod['name'].split()[0].lower(): mod['file']
+             for mod in harness.LOCK['hybrid'] + harness.LOCK['performance']}
+    stacks = {
+        'full': all_mods,
+        'without-terralith': all_mods - {'terralith'},
+        'terrain-only': {'terralith', 'lithostitched'},
+    }
     failures = []
     for trial, pair in enumerate((('fabric', 'cardboard'), ('cardboard', 'fabric'), ('fabric', 'cardboard')), 1):
-        for profile in pair:
-            # Clone only the unstarted installation. Every trial generates the
-            # same spawn from scratch with the same default worker settings.
-            folder = root.with_name(f'{root.name}-{trial}-{profile}')
-            shutil.copytree(root, folder)
-            if profile == 'fabric':
-                (folder / 'mods/Cardboard.jar').unlink()
-            try:
-                server, output = harness.start(folder, 'generation', shutil.which('java'), launcher)
+        for stack, expected in stacks.items():
+            for profile in pair:
+                # A fresh copy retains the same seed and default worker settings.
+                folder = root.with_name(f'{root.name}-{trial}-{stack}-{profile}')
+                shutil.copytree(root, folder)
+                for mod in all_mods - expected:
+                    (folder / 'mods' / files[mod]).unlink()
+                if profile == 'fabric':
+                    (folder / 'mods/Cardboard.jar').unlink()
                 try:
-                    client.wait_for_server_command_loop(folder)
-                finally:
-                    harness.stop(server, output)
-                log = folder / 'console-generation.log'
-                harness.verify_console_log(log)
-                loaded = check_hybrid_mods(log.read_text(errors='replace'), expected, False)
-                if ('cardboard' in loaded) != (profile == 'cardboard'):
-                    raise AssertionError('Incorrect Cardboard profile')
-                if not (folder / 'audit-world/level.dat').is_file():
-                    raise AssertionError('No saved world')
-                print('GENERATION_PASS', trial, profile, flush=True)
-            except (AssertionError, RuntimeError, TimeoutError) as failure:
-                failures.append(f'{folder.name}: {failure}')
-                print('GENERATION_FAIL', failures[-1], flush=True)
+                    cold_start(folder, launcher, all_mods, expected, profile)
+                    print('GENERATION_PASS', trial, stack, profile, flush=True)
+                except (AssertionError, RuntimeError, TimeoutError) as failure:
+                    failures.append(f'{folder.name}: {failure}')
+                    print('GENERATION_FAIL', failures[-1], flush=True)
     # Keep every fault, even if a later cold start succeeds.
     if failures:
         raise AssertionError('World generation failures: ' + '\n'.join(failures))
