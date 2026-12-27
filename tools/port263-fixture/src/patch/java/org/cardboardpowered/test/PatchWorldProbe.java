@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Blocks;
@@ -16,12 +17,20 @@ import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
 public final class PatchWorldProbe implements ModInitializer {
     private static final Path MARKER = Path.of("migration-map-id.txt");
     private static final BlockPos SITE = new BlockPos(390, 70, 390);
+    private static final BlockPos FRESH = SITE.offset(1024, 0, 1024);
     private static final int PIXEL = 21 + 17 * 128;
 
     @Override public void onInitialize() {
         if (Files.exists(Path.of("measure-ticks"))) {
             new ControlTimings().register();
             return;
+        }
+        if (Files.exists(Path.of("check-patch"))) {
+            // Light propagation is asynchronous. Let the server process the new
+            // skylight column before asking whether the roof blocks rain.
+            ServerTickEvents.END_SERVER_TICK.register(server -> {
+                if (server.getTickCount() == 20) inspectRain(server.overworld());
+            });
         }
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
             try {
@@ -50,23 +59,25 @@ public final class PatchWorldProbe implements ModInitializer {
         }
         if (!level.getBlockState(SITE.above(3)).is(Blocks.STONE)) throw new AssertionError("Missing old roof");
         if (Files.exists(Path.of("check-patch"))) {
-            var fresh = SITE.offset(1024, 0, 1024);
-            level.setBlockAndUpdate(fresh.above(3), Blocks.STONE.defaultBlockState());
-            float saved = level.getRainLevel(1);
-            try {
-                level.setRainLevel(1);
-                for (var site : new BlockPos[]{SITE, fresh}) {
-                    var open = site.east(3);
-                    if (!level.isRainingAt(open) || level.isRainingAt(site)
-                            || !level.canSeeSky(open) || level.canSeeSky(site)) {
-                        throw new AssertionError("Precipitation or sky exposure changed at " + site);
-                    }
-                }
-            } finally {
-                level.setRainLevel(saved);
-            }
-            System.out.println("PATCH_RAIN_PASS old=2 new=2");
+            level.setBlockAndUpdate(FRESH.above(3), Blocks.STONE.defaultBlockState());
         }
         System.out.println("PATCH_MAP_PASS id=" + id + " pixel=" + map.colors[PIXEL]);
+    }
+
+    private static void inspectRain(ServerLevel level) {
+        float saved = level.getRainLevel(1);
+        try {
+            level.setRainLevel(1);
+            for (var site : new BlockPos[]{SITE, FRESH}) {
+                var open = site.east(3);
+                if (!level.isRainingAt(open) || level.isRainingAt(site)
+                        || !level.canSeeSky(open) || level.canSeeSky(site)) {
+                    throw new AssertionError("Precipitation or sky exposure changed at " + site);
+                }
+            }
+        } finally {
+            level.setRainLevel(saved);
+        }
+        System.out.println("PATCH_RAIN_PASS old=2 new=2");
     }
 }

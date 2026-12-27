@@ -22,6 +22,13 @@ def fingerprint(root):
             for path in sorted(root.rglob('*')) if path.is_file()}
 
 
+def wait_for_rain(directory, phase):
+    if (directory / 'check-patch').exists():
+        log = directory / f'console-{phase}.log'
+        current.wait_until(lambda: 'PATCH_RAIN_PASS' in log.read_text(errors='replace'), 45,
+                           'Server did not confirm both roof and open-sky controls')
+
+
 def verify_control(directory, phase):
     if not (directory / 'mods/PatchControl.jar').exists():
         return
@@ -37,6 +44,7 @@ def verify_control(directory, phase):
 def exercise(directory, rcon, phase, commands):
     process, output = current.start(directory, phase, JAVA)
     try:
+        wait_for_rain(directory, phase)
         for command in commands:
             current.probe(directory, rcon, command)
     finally:
@@ -88,6 +96,7 @@ def upgrade(base, revision, source):
     (control / 'capture-biomes').touch()
     process, output = current.start(control, 'fabric', JAVA)
     try:
+        wait_for_rain(control, 'fabric')
         sample = control / 'fabric-biomes.txt'
         current.wait_until(sample.exists, 60, 'Missing native biome control')
     finally:
