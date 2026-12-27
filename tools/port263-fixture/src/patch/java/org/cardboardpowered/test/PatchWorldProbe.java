@@ -21,6 +21,7 @@ public final class PatchWorldProbe implements ModInitializer {
     private static final int PIXEL = 21 + 17 * 128;
 
     @Override public void onInitialize() {
+        if (Files.exists(Path.of("observe-spawns"))) new SpawnControl().register();
         if (Files.exists(Path.of("measure-ticks"))) {
             new ControlTimings().register();
             return;
@@ -44,6 +45,7 @@ public final class PatchWorldProbe implements ModInitializer {
     private static void inspect(ServerLevel level) throws IOException {
         boolean create = Files.exists(Path.of("prepare-old-map"));
         if (create) {
+            SpawnControl.prepare(level);
             var id = level.getFreeMapId();
             var data = MapItemSavedData.createFresh(0, 0, (byte) 0, true, false, level.dimension());
             data.setColor(21, 17, (byte) 37);

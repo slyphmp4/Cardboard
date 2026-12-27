@@ -175,6 +175,14 @@ jobs:
         run: python3 tools/ci/world_upgrade.py
       - name: Upgrade independent 26.3 and 26.4 snapshots to the patch and verify rollback
         run: python3 tools/ci/world_upgrade.py
+      - name: Observe old and new areas with the same guest on Fabric and Cardboard
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "true"
+          ALSOFT_DRIVERS: "null"
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers libvulkan1 libflite1 xcursor-themes
+          python3 tools/ci/observe_patch.py
       - name: Compare both games with and without Cardboard on the same CPU
         run: python3 tools/ci/compare_patch.py
       - name: Upload migration diagnostics
@@ -183,6 +191,7 @@ jobs:
         with:
           name: world-upgrade-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: |
+            build/world-upgrade/*/observe-*/client.log
             build/patch-performance/comparison.json
             build/patch-performance/*/native.json
             build/patch-performance/*/*.log

@@ -84,6 +84,24 @@ public final class DirectClient implements ClientModInitializer {
             if (client.getSingleplayerServer() != null) throw new AssertionError("Expected a TCP connection");
             var connection = client.player.connection;
             var context = connection.getSuggestionsProvider();
+            if (stage == 1 && stack.startsWith("observe-")) {
+                int center = (round == 1 ? 128 : 256) * 16 + 8;
+                if (Math.abs(client.player.getX() - center) > 2 || Math.abs(client.player.getZ() - center) > 2) return;
+                System.out.println("DIRECT_JOIN " + profile + " round=" + round + " site=" + center);
+                stage = 12;
+                next = now + TimeUnit.SECONDS.toNanos(25);
+                return;
+            }
+            if (stage == 12) {
+                if (stack.equals("observe-cardboard")) {
+                    int id = Integer.parseInt(System.getProperty("cardboard.releasePhase"));
+                    var map = client.level.getMapData(new net.minecraft.world.level.saveddata.maps.MapId(id));
+                    if (map == null || map.colors[21 + 17 * 128] != 37 || map.colors[11 + 12 * 128] != 68)
+                        throw new AssertionError("Client lost the migrated map or the Bukkit renderer pixel");
+                    System.out.println("MIGRATED_MAP_CLIENT_PASS id=" + id + " round=" + round);
+                }
+                stage = 3;
+            }
             if (stage == 1) {
                 var root = connection.commandSuggestions().parse("", context).parseResults().getContext().getRootNode();
                 if (now >= nextTreeReport) {

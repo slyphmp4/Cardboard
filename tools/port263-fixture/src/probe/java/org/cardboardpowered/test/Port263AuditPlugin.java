@@ -33,6 +33,50 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
     private int deniedAttempts;
     private int permittedCalls;
 
+    private final java.util.Set<java.util.UUID> naturalEvents = new java.util.HashSet<>();
+
+    @org.bukkit.event.EventHandler
+    public void trackNaturalEvent(org.bukkit.event.entity.CreatureSpawnEvent event) {
+        if (event.getSpawnReason() != org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.NATURAL
+                || !Files.exists(java.nio.file.Path.of("observe-spawns"))) return;
+        var id = event.getEntity().getUniqueId();
+        require(naturalEvents.add(id), "Duplicate natural event " + id);
+        getLogger().info("NATURAL_BUKKIT id=" + id);
+    }
+
+    @org.bukkit.event.EventHandler
+    public void sendMigratedMap(org.bukkit.event.player.PlayerJoinEvent event) throws java.io.IOException {
+        if (!Files.exists(java.nio.file.Path.of("observe-spawns"))) return;
+        if (Files.exists(java.nio.file.Path.of("limited-spawns"))) {
+            var world = event.getPlayer().getWorld();
+            var monsters = org.bukkit.entity.SpawnCategory.MONSTER;
+            world.setSpawnLimit(monsters, 0);
+            getLogger().info("SPAWN_CLOSED");
+            Bukkit.getScheduler().runTaskLater(this, () -> {
+                world.setSpawnLimit(monsters, 48);
+                world.setTicksPerSpawns(monsters, 3);
+                getLogger().info("SPAWN_REOPENED");
+            }, 100L);
+        }
+        int id = Integer.parseInt(Files.readString(java.nio.file.Path.of("migration-map-id.txt")));
+        var player = event.getPlayer();
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            var map = Bukkit.getMap(id);
+            var custom = new org.bukkit.map.MapRenderer(true) {
+                @Override public void render(org.bukkit.map.MapView view, org.bukkit.map.MapCanvas canvas,
+                                             org.bukkit.entity.Player viewer) {
+                    if (player.equals(viewer)) canvas.setPixel(11, 12, (byte) 68);
+                }
+            };
+            map.addRenderer(custom);
+            try {
+                player.sendMap(map);
+            } finally {
+                require(map.removeRenderer(custom), "Custom renderer was lost");
+            }
+        }, 40L);
+    }
+
     @org.bukkit.event.EventHandler
     public void observeGuestKick(org.bukkit.event.player.PlayerKickEvent event) {
         if (!event.getPlayer().getName().equals("DirectGuest")) return;
