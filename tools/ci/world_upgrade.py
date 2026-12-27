@@ -12,12 +12,26 @@ from port263_baseline import REVISION as RELEASE_263
 RELEASE_264 = "4e40fd48931e12a1f0c49d592635f71b18cde581"
 
 ROOT = current.ROOT
+CONTROL = ROOT / 'tools/port263-fixture/build/libs/PatchControl.jar'
+MAP_ID = 'migration-map-id.txt'
 JAVA = shutil.which('java')
 
 
 def fingerprint(root):
     return {str(path.relative_to(root)): hashlib.sha256(path.read_bytes()).hexdigest()
             for path in sorted(root.rglob('*')) if path.is_file()}
+
+
+def verify_control(directory, phase):
+    if not (directory / 'mods/PatchControl.jar').exists():
+        return
+    log = (directory / f'console-{phase}.log').read_text(errors='replace')
+    number = int((directory / MAP_ID).read_text())
+    if log.count(f'PATCH_MAP_PASS id={number} pixel=37') != 1:
+        raise AssertionError(f'Native map check missing on {phase}')
+    if (directory / 'check-patch').exists() and log.count('PATCH_RAIN_PASS old=2 new=2') != 1:
+        raise AssertionError(f'Precipitation check missing on {phase}')
+    print('MAP_CONTROL_PASS', phase, number, flush=True)
 
 
 def exercise(directory, rcon, phase, commands):
@@ -28,6 +42,7 @@ def exercise(directory, rcon, phase, commands):
     finally:
         current.stop(process, output)
     current.verify_console_log(directory / f'console-{phase}.log')
+    verify_control(directory, phase)
     print('WORLD_PHASE_PASS', phase, flush=True)
 
 
@@ -42,7 +57,11 @@ def upgrade(base, revision, source):
     run.mkdir(parents=True, exist_ok=False)
     snapshot = run / 'original'
     previous = old.prepare(snapshot, 'stock')
+    if revision == RELEASE_264:
+        shutil.copyfile(CONTROL, snapshot / 'mods/PatchControl.jar')
+        (snapshot / 'prepare-old-map').touch()
     exercise(snapshot, previous, f'source-{source}', ['persist'])
+    (snapshot / 'prepare-old-map').unlink(missing_ok=True)
     hashes = fingerprint(snapshot)
 
     restored = run / 'restored'
@@ -55,6 +74,10 @@ def upgrade(base, revision, source):
     # for the new version without ever starting the original server directory again.
     upgraded = run / 'upgraded'
     target = current.prepare(upgraded, 'stock')
+    if revision == RELEASE_264:
+        shutil.copyfile(CONTROL, upgraded / 'mods/PatchControl.jar')
+        shutil.copyfile(snapshot / MAP_ID, upgraded / MAP_ID)
+        (upgraded / 'check-patch').touch()
     for relative in ('audit-world', 'plugins/CardboardPort263Audit'):
         shutil.copytree(snapshot / relative, upgraded / relative)
     # Sample old and fresh columns on two independent copies. The 26.3
@@ -70,6 +93,7 @@ def upgrade(base, revision, source):
     finally:
         current.stop(process, output)
     current.verify_console_log(control / 'console-fabric.log')
+    verify_control(control, 'fabric')
     values = sample.read_text().splitlines()
     print('FABRIC_UPGRADE_BIOMES', values[0], {v: values.count(v) for v in set(values[1:])}, flush=True)
     shutil.copyfile(sample, upgraded / 'plugins/CardboardPort263Audit/fabric-biomes.txt')

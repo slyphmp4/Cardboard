@@ -163,6 +163,24 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
             boolean verify = upgrade || args[0].equals("verify-persist");
             Bukkit.getScheduler().runTask(this, () -> atLoadedSpawn(() -> {
                 check(verify ? "persisted-mod-content" : "prepare-persisted-mod-content", () -> persistence(verify, upgrade));
+                if (Files.exists(java.nio.file.Path.of("check-patch"))) check("migrated-map-view", () -> {
+                    int id = Integer.parseInt(Files.readString(java.nio.file.Path.of("migration-map-id.txt")));
+                    var map = Bukkit.getMap(id);
+                    require(map != null && map.getId() == id && map == Bukkit.getMap(id)
+                            && map.getCenterX() == 0 && map.getCenterZ() == 0 && !map.isLocked()
+                            && map.getScale() == org.bukkit.map.MapView.Scale.CLOSEST,
+                            "Deserialized MapView changed");
+                    var renderer = new org.bukkit.map.MapRenderer() {
+                        int starts;
+                        @Override public void initialize(org.bukkit.map.MapView view) { if (view == map) starts++; }
+                        @Override public void render(org.bukkit.map.MapView view, org.bukkit.map.MapCanvas canvas,
+                                org.bukkit.entity.Player player) { }
+                    };
+                    map.addRenderer(renderer);
+                    map.addRenderer(renderer);
+                    require(renderer.starts == 1 && map.removeRenderer(renderer) && !map.removeRenderer(renderer),
+                            "Duplicate renderer lifecycle");
+                });
                 if (upgrade) check("fresh-chunk-after-upgrade", () -> verifyNewTerrain(Bukkit.getWorlds().getFirst()));
                 check(verify ? "persisted-template-content" : "prepare-persisted-template-content", () -> StructureTemplateProbes.persistence(Bukkit.getWorlds().getFirst(), verify));
                 check(verify ? "persisted-raid-pdc" : "prepare-persisted-raid-pdc", () -> RaidPdcProbes.persistence(Bukkit.getWorlds().getFirst(), verify));

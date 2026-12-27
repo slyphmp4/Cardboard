@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "cardboard_patch_control",
+  "version": "1.0.0",
+  "name": "Cardboard isolated migration control",
+  "environment": "server",
+  "entrypoints": { "main": ["org.cardboardpowered.test.PatchWorldProbe"] },
+  "depends": {
+    "minecraft": ["26.4", "26.4.1"],
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}

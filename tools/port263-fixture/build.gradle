@@ -19,6 +19,9 @@ repositories {
     }
 }
 sourceSets {
+    patch {
+        compileClasspath += sourceSets.main.compileClasspath
+    }
     probePlugin {
         java.srcDirs = ['src/probe/java']
         resources.srcDirs = ['src/probe/resources']
@@ -79,5 +82,9 @@ tasks.register('paperRayReferenceJar', Jar) {
         include 'org/cardboardpowered/test/DialogCallbackProbes*.class'
     }
 }
-tasks.named('build') { dependsOn 'probePluginJar' }
+tasks.register('patchControlJar', Jar) {
+    archiveFileName = 'PatchControl.jar'
+    from sourceSets.patch.output
+}
+tasks.named('build') { dependsOn 'probePluginJar', 'patchControlJar' }
 
