@@ -346,6 +346,33 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
     }
 
     private void verifyLoaded(World world) {
+        check("paper-position-flags", () -> {
+            var start = world.getSpawnLocation().add(2.5, 6, 2.5);
+            var stand = world.spawn(start, org.bukkit.entity.ArmorStand.class);
+            var requested = start.clone().add(0.5, 1, -0.5);
+            var redirected = start.clone().add(1, 2, 1);
+            class Redirect implements org.bukkit.event.Listener {
+                int calls;
+                @org.bukkit.event.EventHandler public void move(org.bukkit.event.entity.EntityTeleportEvent event) {
+                    if (!event.getEntity().getUniqueId().equals(stand.getUniqueId())) return;
+                    calls++;
+                    require(event.getTo().distanceSquared(requested) < 1e-10, "Relative event destination");
+                    event.setTo(redirected);
+                }
+            }
+            var listener = new Redirect();
+            Bukkit.getPluginManager().registerEvents(listener, this);
+            try {
+                require(stand.teleport(requested, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.PLUGIN,
+                        io.papermc.paper.entity.TeleportFlag.Relative.POSITION_X,
+                        io.papermc.paper.entity.TeleportFlag.Relative.POSITION_Z), "Relative teleport failed");
+                require(listener.calls == 1 && stand.getLocation().distanceSquared(redirected) < 1e-10,
+                        "Wrong final position after Bukkit redirection");
+            } finally {
+                org.bukkit.event.HandlerList.unregisterAll(listener);
+                stand.remove();
+            }
+        });
         check("server-payload-codecs", () -> Class.forName("org.cardboardpowered.test.PayloadProbe")
                 .getMethod("verify").invoke(null));
         check("absent-chunk-query", () -> {
