@@ -17,9 +17,14 @@ def previous_client():
     # source is shared, with each game using its matching Loom dependencies.
     project = ROOT / 'build/previous-client'
     project.mkdir()
+    release = ROOT / 'previous/tools/direct-client'
     for build_file in ('build.gradle', 'settings.gradle'):
-        shutil.copyfile(ROOT / 'previous/tools/direct-client' / build_file, project / build_file)
-    shutil.copytree(client.CLIENT / 'src', project / 'src')
+        shutil.copyfile(release / build_file, project / build_file)
+    shutil.copytree(release / 'src/main/resources', project / 'src/main/resources')
+    shutil.copytree(client.CLIENT / 'src/main/java', project / 'src/main/java')
+    pins = json.loads((project / 'src/main/resources/fabric.mod.json').read_text())['depends']
+    if pins['minecraft'] != '26.4' or pins['fabric-api'] != '>=0.169.4+26.4':
+        raise AssertionError('Previous observer must use the 26.4 release manifest')
     mods = project / 'run-fixture/mods'
     mods.mkdir(parents=True)
     shutil.copyfile(BASE / 'original/mods/Fixture.jar', mods / 'fixture.jar')
