@@ -276,6 +276,8 @@ def run(root, profile):
                 session = client.connect('cardboard', root / f'client-{phase}.log', stack=profile, phase=phase)
                 if profile == 'clover':
                     for round_id in (1, 2):
+                        if session.count(f'STACK_TAB_CLIENT_PASS round={round_id} ') != 1:
+                            raise AssertionError(f'No guest entry and scoreboard team in round {round_id}')
                         if sum('[CHAT]' in line and f'ReleaseGuest{round_id}' in line for line in session.splitlines()) != 1:
                             raise AssertionError(f'Expected one chat delivery for round {round_id}')
             harness.wait_until(lambda: console.read_text(errors='replace').count('STACK_QUIT round=') == 2,
@@ -287,6 +289,8 @@ def run(root, profile):
                 raise AssertionError('Expected two cross-chunk WorldEdit reads per server session')
             if check_services and log.count('STACK_CLOVER_SERVICES_PASS ') != 2:
                 raise AssertionError('Missing live TAB, PlaceholderAPI, reputation or report storage checks')
+            if check_services and log.count('STACK_PERMISSIONS_PASS ') != 2:
+                raise AssertionError('Missing UltraPermissions and CloverCheck results')
             if phase == 'initial' and profile == 'velocity':
                 if log.count('STACK_DENIED_ONCE') != 1 or session.count('STACK_REJECTED') != 1:
                     raise AssertionError('Expected exactly one guest rejection before joining through Velocity')

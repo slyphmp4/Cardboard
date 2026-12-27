@@ -112,6 +112,14 @@ public final class DirectClient implements ClientModInitializer {
                     nextTreeReport = now + TimeUnit.SECONDS.toNanos(10);
                 }
                 if (root.getChild(fixture ? "cbjoinprobe" : expected) == null) return;
+                if ("clover".equals(stack)) {
+                    var info = connection.getPlayerInfo(client.player.getUUID());
+                    var team = client.level.getScoreboard().getPlayersTeam("DirectGuest");
+                    if (info == null || team == null) return;
+                    if (!"DirectGuest".equals(info.getProfile().name()) || !team.getPlayers().contains("DirectGuest"))
+                        throw new AssertionError("Wrong TAB profile or scoreboard team");
+                    System.out.println("STACK_TAB_CLIENT_PASS round=" + round + " team=" + team.getName());
+                }
                 if (root.getChild("op") != null || root.getChild("stop") != null || root.getChild("port263audit") != null
                         || root.getChild("cbpermprobe") != null)
                     throw new AssertionError("Operator command exposed to guest");

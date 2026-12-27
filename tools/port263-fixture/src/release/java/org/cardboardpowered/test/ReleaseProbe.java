@@ -251,6 +251,7 @@ public final class ReleaseProbe extends JavaPlugin implements Listener {
     // Exercise the exact pinned plugin APIs without linking them into the mod.
     private void cloverServices(Player player) throws ReflectiveOperationException {
         var plugins = Bukkit.getPluginManager();
+        checkPermissions(player);
         var rep = plugins.getPlugin("CloverRep");
         var scores = rep.getClass().getMethod("getReputationManager").invoke(rep);
         Object value = scores.getClass().getMethod("getReputation", UUID.class).invoke(scores, player.getUniqueId());
@@ -283,6 +284,45 @@ public final class ReleaseProbe extends JavaPlugin implements Listener {
                 && Integer.valueOf(1).equals(type.getMethod("getActiveReportCount", String.class).invoke(cases, target)),
                 "Local report missing or duplicated");
         getLogger().info("STACK_CLOVER_SERVICES_PASS round=" + joins + " restart=" + restart);
+    }
+
+    private void checkPermissions(Player player) throws ReflectiveOperationException {
+        var loader = Bukkit.getPluginManager().getPlugin("UltraPermissions").getClass().getClassLoader();
+        var api = loader.loadClass("me.TechsCode.UltraPermissions.UltraPermissions").getMethod("getAPI").invoke(null);
+        var users = api.getClass().getMethod("getUsers").invoke(api);
+        var user = ((java.util.Optional<?>) users.getClass().getMethod("uuid", UUID.class)
+                .invoke(users, player.getUniqueId())).orElseThrow();
+        String name = "PortProbe";
+        var memberships = user.getClass().getMethod("getActiveGroups").invoke(user);
+        var group = (java.util.Optional<?>) memberships.getClass().getMethod("name", String.class).invoke(memberships, name);
+
+        // The middle two visits are separated by a server restart. A grant in
+        // another world must never confer the corresponding staff command here.
+        boolean granted = restart ? joins == 1 : joins == 2;
+        var check = Bukkit.getPluginCommand("clovercheck:check");
+        var options = check.tabComplete(player, "check", new String[]{""});
+        require(group.isPresent() == granted && player.hasPermission("clovercheck.list") == granted
+                        && options.contains("list") == granted && !options.contains("status")
+                        && !player.hasPermission("clovercheck.status"),
+                "Wrong UltraPermissions membership, world context or CloverCheck suggestions: " + options);
+        if (granted) require(check.execute(player, "check", new String[]{"list"}), "CloverCheck list failed");
+        if (!restart && joins == 1) {
+            var builder = api.getClass().getMethod("newGroup", String.class).invoke(api, name);
+            var created = builder.getClass().getMethod("create").invoke(builder);
+            grantInWorld(created, "clovercheck.list", player.getWorld().getName());
+            grantInWorld(created, "clovercheck.status", player.getWorld().getName() + "_nether");
+            user.getClass().getMethod("addGroup", created.getClass()).invoke(user, created);
+        } else if (restart && joins == 1) {
+            var assigned = group.orElseThrow();
+            user.getClass().getMethod("removeGroup", assigned.getClass()).invoke(user, assigned);
+        }
+        getLogger().info("STACK_PERMISSIONS_PASS round=" + joins + " restart=" + restart + " list=" + granted);
+    }
+
+    private static void grantInWorld(Object group, String node, String world) throws ReflectiveOperationException {
+        var builder = group.getClass().getMethod("newPermission", String.class).invoke(group, node);
+        builder.getClass().getMethod("setWorld", String.class).invoke(builder, world);
+        builder.getClass().getMethod("create").invoke(builder);
     }
 
     // Load WorldEdit through its own plugin loader, as for CloverGraves. No
