@@ -248,6 +248,43 @@ public final class ReleaseProbe extends JavaPlugin implements Listener {
         }
     }
 
+    // Exercise the exact pinned plugin APIs without linking them into the mod.
+    private void cloverServices(Player player) throws ReflectiveOperationException {
+        var plugins = Bukkit.getPluginManager();
+        var rep = plugins.getPlugin("CloverRep");
+        var scores = rep.getClass().getMethod("getReputationManager").invoke(rep);
+        Object value = scores.getClass().getMethod("getReputation", UUID.class).invoke(scores, player.getUniqueId());
+        var placeholders = plugins.getPlugin("PlaceholderAPI").getClass().getClassLoader()
+                .loadClass("me.clip.placeholderapi.PlaceholderAPI");
+        Object text = placeholders.getMethod("setPlaceholders", org.bukkit.OfflinePlayer.class, String.class)
+                .invoke(null, player, "%cloverrep_reputation_raw%");
+        require(value.toString().equals(text), "CloverRep placeholder disagrees with player data");
+
+        var loader = plugins.getPlugin("TAB").getClass().getClassLoader();
+        var tab = loader.loadClass("me.neznamy.tab.api.TabAPI");
+        var api = tab.getMethod("getInstance").invoke(null);
+        var viewer = tab.getMethod("getPlayer", UUID.class).invoke(api, player.getUniqueId());
+        var entry = loader.loadClass("me.neznamy.tab.api.TabPlayer");
+        require(viewer != null && GUEST.equals(entry.getMethod("getUniqueId").invoke(viewer))
+                && player.getName().equals(entry.getMethod("getName").invoke(viewer)), "Missing guest in TAB");
+
+        var reports = plugins.getPlugin("CloverReports");
+        var db = reports.getClass().getMethod("getDatabaseManager").invoke(reports);
+        require(Boolean.TRUE.equals(db.getClass().getMethod("isSqliteStorage").invoke(db)), "Expected local SQLite");
+        var cases = reports.getClass().getMethod("getReportManager").invoke(reports);
+        var type = cases.getClass();
+        String writer = "FixtureWriter", target = "FixtureTarget";
+        if (!restart && joins == 1) {
+            require(Boolean.TRUE.equals(type.getMethod("addReport", String.class, String.class, String.class)
+                    .invoke(cases, writer, target, "CI storage test")), "Failed to write local report");
+        }
+        require(Boolean.TRUE.equals(type.getMethod("hasActiveReport", String.class, String.class)
+                        .invoke(cases, writer, target))
+                && Integer.valueOf(1).equals(type.getMethod("getActiveReportCount", String.class).invoke(cases, target)),
+                "Local report missing or duplicated");
+        getLogger().info("STACK_CLOVER_SERVICES_PASS round=" + joins + " restart=" + restart);
+    }
+
     // Load WorldEdit through its own plugin loader, as for CloverGraves. No
     // external plugin types are added to the Cardboard runtime or its API.
     private void worldEdit(Player player) throws ReflectiveOperationException {
@@ -295,6 +332,7 @@ public final class ReleaseProbe extends JavaPlugin implements Listener {
                 else if (!restart && joins == 1) check(p, 0, 2, 3);
                 else check(p, 3, 2, 10);
             } else if (args[0].equals("ready")) {
+                if (clover && Boolean.getBoolean("cardboard.testCloverServices")) cloverServices(p);
                 if (stack.equals("worldedit")) worldEdit(p);
                 if (carpet || (!restart && clover && joins == 1)) {
                     die(p);

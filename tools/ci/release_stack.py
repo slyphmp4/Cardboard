@@ -172,6 +172,7 @@ def run(root, profile):
     if hybrid:
         profile = 'clover'
     legacy_graves = profile == 'clover-graves-2.2'
+    check_services = profile == 'clover' and not hybrid
     if legacy_graves:
         profile = 'clover'
     launcher = client.provision(root, 'cardboard')
@@ -181,6 +182,8 @@ def run(root, profile):
     shutil.copyfile(client.FIXTURES / 'CardboardReleaseProbe.jar', root / 'plugins/CardboardReleaseProbe.jar')
     args = ['-Dcardboard.testStack=' + profile]
     if profile == 'clover':
+        if check_services:
+            args.append('-Dcardboard.testCloverServices=true')
         for name in PLUGINS:
             fixture = 'CloverGraves-2.2' if legacy_graves and name == 'CloverGraves' else name
             install(root / 'plugins', name, fixture=fixture)
@@ -240,6 +243,8 @@ def run(root, profile):
                 raise AssertionError('Missing guest connections')
             if profile == 'worldedit' and log.count('STACK_WORLDEDIT_PASS ') != 2:
                 raise AssertionError('Expected two cross-chunk WorldEdit reads per server session')
+            if check_services and log.count('STACK_CLOVER_SERVICES_PASS ') != 2:
+                raise AssertionError('Missing live TAB, PlaceholderAPI, reputation or report storage checks')
             if phase == 'initial' and profile == 'velocity':
                 if log.count('STACK_DENIED_ONCE') != 1 or session.count('STACK_REJECTED') != 1:
                     raise AssertionError('Expected exactly one guest rejection before joining through Velocity')
