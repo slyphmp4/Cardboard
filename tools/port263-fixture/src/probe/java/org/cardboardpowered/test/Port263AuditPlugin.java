@@ -34,6 +34,7 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
     private int permittedCalls;
 
     private final java.util.Set<java.util.UUID> naturalEvents = new java.util.HashSet<>();
+    private boolean cancelledNatural;
 
     @org.bukkit.event.EventHandler
     public void trackNaturalEvent(org.bukkit.event.entity.CreatureSpawnEvent event) {
@@ -42,6 +43,12 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
         var id = event.getEntity().getUniqueId();
         require(naturalEvents.add(id), "Duplicate natural event " + id);
         getLogger().info("NATURAL_BUKKIT id=" + id);
+        if (!cancelledNatural && event.getEntity().getSpawnCategory() == org.bukkit.entity.SpawnCategory.MONSTER
+                && !(event.getEntity() instanceof org.bukkit.entity.Slime)) {
+            cancelledNatural = true;
+            event.setCancelled(true);
+            getLogger().info("NATURAL_CANCELLED id=" + id);
+        }
     }
 
     @org.bukkit.event.EventHandler
