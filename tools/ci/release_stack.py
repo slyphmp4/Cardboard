@@ -165,7 +165,52 @@ def provision_hybrid(root, with_c2me):
     return {mod['name'].split()[0].lower() for mod in mods}
 
 
+def check_hybrid_mods(log, expected, with_c2me):
+    loaded = {line.split()[1] for line in log.splitlines()
+              if line.strip().startswith('- ') and len(line.split()) >= 3}
+    if expected - loaded or ('c2me' in loaded) != with_c2me:
+        raise AssertionError(f'Hybrid mods missing or wrong C2ME profile: {expected - loaded}')
+    return loaded
+
+
+def generation_controls(root):
+    """Isolate early world generation from Bukkit plugins and the C2ME scheduler."""
+    launcher = client.provision(root, 'cardboard')
+    expected = provision_hybrid(root, False)
+    failures = []
+    for trial, pair in enumerate((('fabric', 'cardboard'), ('cardboard', 'fabric'), ('fabric', 'cardboard')), 1):
+        for profile in pair:
+            # Clone only the unstarted installation. Every trial generates the
+            # same spawn from scratch with the same default worker settings.
+            folder = root.with_name(f'{root.name}-{trial}-{profile}')
+            shutil.copytree(root, folder)
+            if profile == 'fabric':
+                (folder / 'mods/Cardboard.jar').unlink()
+            try:
+                server, output = harness.start(folder, 'generation', shutil.which('java'), launcher)
+                try:
+                    client.wait_for_server_command_loop(folder)
+                finally:
+                    harness.stop(server, output)
+                log = folder / 'console-generation.log'
+                harness.verify_console_log(log)
+                loaded = check_hybrid_mods(log.read_text(errors='replace'), expected, False)
+                if ('cardboard' in loaded) != (profile == 'cardboard'):
+                    raise AssertionError('Incorrect Cardboard profile')
+                if not (folder / 'audit-world/level.dat').is_file():
+                    raise AssertionError('No saved world')
+                print('GENERATION_PASS', trial, profile, flush=True)
+            except (AssertionError, RuntimeError, TimeoutError) as failure:
+                failures.append(f'{folder.name}: {failure}')
+                print('GENERATION_FAIL', failures[-1], flush=True)
+    # Keep every fault, even if a later cold start succeeds.
+    if failures:
+        raise AssertionError('World generation failures: ' + '\n'.join(failures))
+
+
 def run(root, profile):
+    if profile == 'hybrid-control':
+        return generation_controls(root)
     hybrid = profile in ('hybrid', 'hybrid-c2me')
     with_c2me = profile == 'hybrid-c2me'
     checks = 'performance' if with_c2me else 'stock'
@@ -208,10 +253,7 @@ def run(root, profile):
             time.sleep(5)
             log = console.read_text(errors='replace')
             if hybrid:
-                loaded = {line.split()[1] for line in log.splitlines()
-                          if line.strip().startswith('- ') and len(line.split()) >= 3}
-                if expected_mods - loaded or ('c2me' in loaded) != with_c2me:
-                    raise AssertionError(f'Hybrid mods missing or wrong C2ME profile: {expected_mods - loaded}')
+                check_hybrid_mods(log, expected_mods, with_c2me)
                 print('HYBRID_MODS_ACTIVE', phase, sorted(expected_mods), flush=True)
             if profile == 'clover':
                 for name in PLUGINS:

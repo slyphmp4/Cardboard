@@ -229,6 +229,9 @@ def start(directory, phase, java, launcher='fabric-server-launch.jar', *, jvm_ar
         if process.poll() is not None:
             raise RuntimeError(f'Server exited during startup: {process.returncode}')
         text = (directory / f'console-{phase}.log').read_text(encoding='utf-8', errors='replace')
+        # A failed worldgen worker can leave the server waiting for spawn forever.
+        if 'net.minecraft.ReportedException: Exception generating new chunk' in text:
+            raise RuntimeError(f'Chunk generation failed during {phase} in {directory.name}')
         return 'RCON running on' in text and 'Done (' in text
     try:
         wait_until(ready, 240, 'Server startup timed out')
