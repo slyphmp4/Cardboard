@@ -3,6 +3,24 @@
   "loader": "0.20.1",
   "fabric_api_sha256": "f12968c58ba86ada3840f3cab59db7e695974498b7aa85f7b8c759201a1f977b",
   "installer": "1.1.2",
+  "terrain_control_26_4": {
+    "server.jar": {
+      "url": "https://piston-data.mojang.com/v1/objects/61082a6d523bb729ae1e775a0c3c74bdee576c27/server.jar",
+      "sha256": "1b7108022d738aa558ae4834cc361f9fc0082f63b9d4962f21b191866e62465d"
+    },
+    "fabric-server-launch.jar": {
+      "url": "https://meta.fabricmc.net/v2/versions/loader/26.4/0.20.1/1.1.2/server/jar",
+      "sha256": "c77571c34e23b273e7e974826b001ab6452feb9077f5b70db947ded06438e8f0"
+    },
+    "mods/fabric-api.jar": {
+      "url": "https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/0.169.4+26.4/fabric-api-0.169.4+26.4.jar",
+      "sha256": "789eaeb483dc47eb26946550e3df675c44051d92f7c5d1658a585e9c5fcc29a7"
+    },
+    "mods/Cardboard.jar": {
+      "url": "https://github.com/slyphmp4/Cardboard/releases/download/v26.4.3/Cardboard-26.4.3.jar",
+      "sha256": "d4abeadea26874406c294ef76820ee1c35dc710565e70b3794bbc7e479c0b85e"
+    }
+  },
   "performance": [
     {
       "name": "Lithium",

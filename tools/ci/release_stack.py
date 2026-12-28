@@ -173,7 +173,7 @@ def check_hybrid_mods(log, expected, with_c2me):
     return loaded
 
 
-def cold_start(folder, launcher, all_mods, expected, profile):
+def cold_start(folder, launcher, all_mods, expected, profile, game):
     server, output = harness.start(folder, 'generation', shutil.which('java'), launcher)
     try:
         client.wait_for_server_command_loop(folder)
@@ -181,7 +181,10 @@ def cold_start(folder, launcher, all_mods, expected, profile):
         harness.stop(server, output)
     log = folder / 'console-generation.log'
     harness.verify_console_log(log)
-    loaded = check_hybrid_mods(log.read_text(errors='replace'), expected, False)
+    text = log.read_text(errors='replace')
+    if f'Loading Minecraft {game} with Fabric Loader ' not in text:
+        raise AssertionError(f'Wrong Minecraft version in {folder.name}')
+    loaded = check_hybrid_mods(text, expected, False)
     if (loaded & all_mods) != expected or ('cardboard' in loaded) != (profile == 'cardboard'):
         raise AssertionError('Incorrect generation profile')
     if not (folder / 'audit-world/level.dat').is_file():
@@ -194,24 +197,37 @@ def generation_controls(root):
     all_mods = provision_hybrid(root, False)
     files = {mod['name'].split()[0].lower(): mod['file']
              for mod in harness.LOCK['hybrid'] + harness.LOCK['performance']}
+    # Only the two terrain mods are shared across both versions. Never copy a save.
+    previous = root.with_name(root.name + '-26.4')
+    (previous / 'mods').mkdir(parents=True)
+    for path in ('server.properties', 'eula.txt', 'whitelist.json'):
+        shutil.copyfile(root / path, previous / path)
+    for path, pin in harness.LOCK['terrain_control_26_4'].items():
+        harness.download(pin['url'], previous / path, 'sha256', pin['sha256'])
+    terrain = {'terralith', 'lithostitched'}
+    for mod in terrain:
+        shutil.copyfile(root / 'mods' / files[mod], previous / 'mods' / files[mod])
     stacks = {
-        'full': all_mods,
-        'without-terralith': all_mods - {'terralith'},
-        'terrain-only': {'terralith', 'lithostitched'},
+        'full': (root, all_mods),
+        'without-terralith': (root, all_mods - {'terralith'}),
+        'terrain-only': (root, terrain),
+        'terrain-26.4': (previous, terrain),
     }
     failures = []
     for trial, pair in enumerate((('fabric', 'cardboard'), ('cardboard', 'fabric'), ('fabric', 'cardboard')), 1):
-        for stack, expected in stacks.items():
+        for stack, (source, expected) in stacks.items():
+            game = '26.4' if source == previous else harness.LOCK['minecraft']
+            available = terrain if source == previous else all_mods
             for profile in pair:
                 # A fresh copy retains the same seed and default worker settings.
                 folder = root.with_name(f'{root.name}-{trial}-{stack}-{profile}')
-                shutil.copytree(root, folder)
-                for mod in all_mods - expected:
+                shutil.copytree(source, folder)
+                for mod in available - expected:
                     (folder / 'mods' / files[mod]).unlink()
                 if profile == 'fabric':
                     (folder / 'mods/Cardboard.jar').unlink()
                 try:
-                    cold_start(folder, launcher, all_mods, expected, profile)
+                    cold_start(folder, launcher, all_mods, expected, profile, game)
                     print('GENERATION_PASS', trial, stack, profile, flush=True)
                 except (AssertionError, RuntimeError, TimeoutError) as failure:
                     failures.append(f'{folder.name}: {failure}')
