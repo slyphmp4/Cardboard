@@ -14,6 +14,20 @@ import release_stack as stack
 
 
 class GenerationControlsTest(unittest.TestCase):
+    def test_terrain_probe_must_finish_before_shutdown(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            console = Path(tmp) / 'console.log'
+            server = SimpleNamespace(poll=lambda: None)
+            console.write_text('Done (5s)!\n')
+            self.assertFalse(stack.terrain_ready(console, server))
+            console.write_text('TERRALITH_PROBE_PASS biome=terralith:cave/caves\n')
+            self.assertTrue(stack.terrain_ready(console, server))
+            with self.assertRaises(AssertionError):
+                stack.terrain_ready(console, SimpleNamespace(poll=lambda: 0))
+            console.write_text('TERRALITH_PROBE_FAIL template verification\n')
+            with self.assertRaises(AssertionError):
+                stack.terrain_ready(console, server)
+
     def test_control_dumps_before_cardboard_halts(self):
         order = []
 

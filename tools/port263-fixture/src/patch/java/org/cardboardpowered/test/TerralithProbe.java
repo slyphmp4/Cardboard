@@ -49,14 +49,31 @@ final class TerralithProbe {
         var manager = level.getStructureTemplateManager();
         var ids = manager.listTemplates().filter(TerralithProbe::terralith).distinct().sorted().toList();
         if (ids.size() != 366) throw new AssertionError("Unexpected Terralith template count " + ids.size());
+        String evidence = "biome=" + biome + " chunk=" + land.getPos()
+            + " structure=" + registry.getKey(start.getStructure()) + " start=" + start.getChunkPos()
+            + " pieces=" + start.getPieces().size() + " templates=" + ids.size();
         var executor = Util.backgroundExecutor();
+        var server = level.getServer();
+        int firstTick = server.getTickCount();
+        // Let the server tick while workers verify the entire pack. The harness
+        // waits for the completion marker before issuing stop on either visit.
         CompletableFuture.supplyAsync(() -> ids.stream().map(id -> CompletableFuture.runAsync(() -> {
             var template = manager.get(id).orElseThrow(() -> new AssertionError("Missing template " + id));
             if (manager.get(id).orElseThrow() != template) throw new AssertionError("Uncached template " + id);
         }, executor)).toArray(CompletableFuture[]::new), executor).thenCompose(CompletableFuture::allOf)
-            .orTimeout(45, TimeUnit.SECONDS).join();
-        System.out.println("TERRALITH_PROBE_PASS biome=" + biome + " chunk=" + land.getPos()
-            + " structure=" + registry.getKey(start.getStructure()) + " start=" + start.getChunkPos()
-            + " pieces=" + start.getPieces().size() + " templates=" + ids.size());
+            .orTimeout(45, TimeUnit.SECONDS).whenCompleteAsync((ignored, failure) -> {
+                if (failure != null) {
+                    failure.printStackTrace();
+                    System.err.println("TERRALITH_PROBE_FAIL template verification");
+                    return;
+                }
+                int ticks = server.getTickCount() - firstTick;
+                if (ticks <= 0) {
+                    System.err.println("TERRALITH_PROBE_FAIL no ticks during template verification");
+                    return;
+                }
+                System.out.println("TERRALITH_PROBE_TICKS " + ticks);
+                System.out.println("TERRALITH_PROBE_PASS " + evidence);
+            }, server);
     }
 }

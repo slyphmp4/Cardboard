@@ -286,6 +286,13 @@ def generation_controls(root):
         raise AssertionError('World generation failures: ' + '\n'.join(failures))
 
 
+def terrain_ready(console, server):
+    log = console.read_text(errors='replace')
+    if 'TERRALITH_PROBE_FAIL' in log or server.poll() is not None:
+        raise AssertionError('Terrain probe failed or exited before shutdown')
+    return 'TERRALITH_PROBE_PASS ' in log
+
+
 def terrain_trial(folder, launcher, expected, inspect):
     with_c2me = 'c2me' in expected
     checks = 'performance' if with_c2me else 'stock'
@@ -296,12 +303,14 @@ def terrain_trial(folder, launcher, expected, inspect):
     for phase in (('initial', 'restart') if inspect else ('initial',)):
         if phase == 'restart':
             (folder / 'restore-terralith').touch()
+        console = folder / f'console-{phase}.log'
         server, output = harness.start(folder, phase, shutil.which('java'), launcher)
         try:
             client.wait_for_server_command_loop(folder)
+            if inspect:
+                harness.wait_until(lambda: terrain_ready(console, server), 60, 'Terrain probe did not finish')
         finally:
             harness.stop(server, output)
-        console = folder / f'console-{phase}.log'
         harness.verify_console_log(console, checks)
         log = console.read_text(errors='replace')
         loaded = check_hybrid_mods(log, expected | {'cardboard'}, with_c2me)
