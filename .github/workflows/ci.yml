@@ -333,10 +333,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        stack: [clover, clover-graves-2.2, carpet, velocity, hybrid, hybrid-c2me, hybrid-control, worldedit]
+        stack: [clover, clover-graves-2.2, carpet, velocity, hybrid, hybrid-c2me, hybrid-control, worldedit, travel]
     needs: cardboard
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: ${{ matrix.stack == 'travel' && 90 || 20 }}
     permissions:
       contents: read
       actions: read

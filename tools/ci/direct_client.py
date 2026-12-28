@@ -166,11 +166,12 @@ def provision(directory, profile):
 
 
 def connect(profile, client_log, *, stack='', phase='', project=CLIENT):
+    timeout = 1560 if stack == 'travel' and phase == 'initial' else 360
     with client_log.open('w') as stream:
         subprocess.run(['xvfb-run', '-a', str(ROOT / 'gradlew'), '-p', str(project), 'runClient',
                         '-PconnectionProfile=' + profile, '-PreleaseStack=' + stack, '-PreleasePhase=' + phase,
                         '--no-daemon', '--max-workers=2'],
-                       cwd=ROOT, timeout=360, check=True, stdout=stream, stderr=subprocess.STDOUT)
+                       cwd=ROOT, timeout=timeout, check=True, stdout=stream, stderr=subprocess.STDOUT)
     client = client_log.read_text(errors='replace')
     if client.count('DIRECT_JOIN ' + profile + ' round=') != 2 or 'DIRECT_CLIENT_PASS ' + profile not in client:
         raise AssertionError(f'Client did not reconnect and complete both rounds on {profile}')

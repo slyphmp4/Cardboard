@@ -45,6 +45,10 @@ public final class ReleaseProbe extends JavaPlugin implements Listener {
     }
 
     @Override public void onEnable() {
+        if (stack.equals("travel")) {
+            Bukkit.getPluginManager().registerEvents(new TravelProbe(this, GUEST, restart), this);
+            return;
+        }
         require(List.of("clover", "carpet", "velocity", "worldedit").contains(stack), "Missing test stack");
         Bukkit.getPluginManager().registerEvents(this, this);
     }

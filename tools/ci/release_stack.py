@@ -221,6 +221,58 @@ def generation_controls(root):
         raise AssertionError('World generation failures: ' + '\n'.join(failures))
 
 
+def walk_sessions(root, phase, console):
+    """Keep the live guest load separate from the two fixed status workloads."""
+    client.wait_for_server_command_loop(root)
+    asyncio.run(asyncio.wait_for(client.ping(), 12))
+    pairs = 3 if phase == 'initial' else 1
+    for pair in range(1, pairs + 1):
+        session = client.connect('cardboard', root / f'client-{phase}-{pair}.log', stack='travel', phase=phase)
+        if phase == 'initial' and session.count('TRAVEL_CLIENT_PASS ') != 2:
+            raise AssertionError('The client did not finish both ten-minute walks')
+        log = console.read_text(errors='replace')
+        harness.verify_console_log(console)
+        if phase == 'initial':
+            for visit in (2 * pair - 1, 2 * pair):
+                marker = f'TRAVEL_PASS visit={visit} '
+                lines = [line for line in log.splitlines() if marker in line]
+                if len(lines) != 1:
+                    raise AssertionError(f'Expected exactly one completed server walk for visit {visit}')
+                print(lines[0], flush=True)
+        elif log.count('TRAVEL_RESTORED markers=6 ') != 2:
+            raise AssertionError('Expected saved blocks and player position on both reconnects')
+        if (log.count('DirectGuest lost connection:') != 2 * pair or 'Timed out' in log
+                or 'handleDisconnection() called twice' in log):
+            raise AssertionError('Unexpected disconnects during travel')
+
+
+def travel_control(root, launcher, args):
+    # A flat, unobstructed route keeps client walking independent of terrain and hunger.
+    properties = root / 'server.properties'
+    lines = properties.read_text().splitlines()
+    for i, line in enumerate(lines):
+        if line.startswith('generator-settings='):
+            settings = json.loads(line.split('=', 1)[1])
+            settings['structure_overrides'] = []
+            lines[i] = 'generator-settings=' + json.dumps(settings, separators=(',', ':'))
+    lines.remove('generate-structures=true')
+    properties.write_text('\n'.join(lines + ['generate-structures=false', 'gamemode=creative', '']))
+    for phase in ('initial', 'restart'):
+        console = root / ('console-' + phase + '.log')
+        phase_args = args + ['-Dcardboard.testRestart=' + str(phase == 'restart').lower()]
+        server, output = harness.start(root, phase, shutil.which('java'), launcher, jvm_args=phase_args)
+        try:
+            walk_sessions(root, phase, console)
+        finally:
+            harness.stop(server, output)
+        harness.verify_console_log(console)
+        regions = list((root / 'audit-world').rglob('region/r.*.mca'))
+        if len(regions) < 16:
+            raise AssertionError(f'Only {len(regions)} regions persisted along the 9,600+ block route')
+        print('TRAVEL_SAVED_REGIONS', phase, len(regions), flush=True)
+        print('RELEASE_STACK_PASS travel', phase, flush=True)
+
+
 def run(root, profile):
     if profile == 'hybrid-control':
         return generation_controls(root)
@@ -252,6 +304,8 @@ def run(root, profile):
         install(root / 'plugins', 'WorldEdit')
     elif profile == 'carpet':
         install(root / 'mods', 'carpet')
+    elif profile == 'travel':
+        return travel_control(root, launcher, args)
     elif profile == 'velocity':
         properties = root / 'server.properties'
         properties.write_text(properties.read_text().replace('server-port=25589', 'server-port=25591'))
