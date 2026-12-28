@@ -13,6 +13,7 @@ import zipfile
 
 import direct_client as client
 import port263_hardening as harness
+import terrain_control
 
 LOCK = json.loads(Path(__file__).with_name('release-stack.lock.json').read_text())
 PLUGINS = ('CloverChat', 'CloverBadges', 'CloverReports', 'CloverRep', 'CloverGraves',
@@ -182,23 +183,10 @@ def generation_errors(folder):
     try:
         # Only the filtered stacks are uploaded. Recordings and unrelated exceptions stay local.
         with (folder / 'events.txt').open('w+') as raw, (folder / 'worldgen-errors.log').open('w') as log:
-            subprocess.run(['jfr', 'print', '--events', 'jdk.JavaExceptionThrow', '--stack-depth', '64',
+            subprocess.run(['jfr', 'print', '--events', 'jdk.JavaExceptionThrow', '--stack-depth', '128',
                             str(recording)], stdout=raw, timeout=60, check=True)
             raw.seek(0)
-            event = []
-            count = 0
-            for line in raw:
-                event.append(line)
-                if line.strip() != '}':
-                    continue
-                block = ''.join(event)
-                event.clear()
-                if any(key in block for key in ('Recursive update', 'StructureTemplateManager.',
-                                                'ChunkGenerator.create', 'WorldGenRegion.getChunk')):
-                    log.write(block)
-                    count += 1
-                    if count >= 30:
-                        break
+            return terrain_control.record_worker_errors(raw, log)
     except (OSError, subprocess.SubprocessError) as error:
         print(f'Could not decode generation recording: {error}', flush=True)
     finally:
@@ -209,7 +197,8 @@ def cold_start(folder, launcher, all_mods, expected, profile, game):
     recording = ('-XX:StartFlightRecording=name=Generation,settings=none,+jdk.JavaExceptionThrow#enabled=true,'
                  '+jdk.JavaExceptionThrow#stackTrace=true,+jdk.ThreadStart#enabled=true,maxsize=32m,'
                  'filename=generation.jfr,dumponexit=true')
-    server, output = harness.start(folder, 'generation', shutil.which('java'), launcher, jvm_args=[recording])
+    server, output = harness.start(folder, 'generation', shutil.which('java'), launcher,
+                                   jvm_args=['-XX:FlightRecorderOptions=stackdepth=128', recording])
     try:
         client.wait_for_server_command_loop(folder)
         # A normal server stop can halt the JVM before its JFR exit hook writes data.
@@ -265,6 +254,8 @@ def generation_controls(root):
         'terrain-26.4': (previous, terrain),
     }
     failures = []
+    known = []
+    passed = 0
     for trial, pair in enumerate((('fabric', 'cardboard'), ('cardboard', 'fabric'), ('fabric', 'cardboard')), 1):
         for stack, (source, expected) in stacks.items():
             game = '26.4' if source == previous else harness.LOCK['minecraft']
@@ -279,12 +270,25 @@ def generation_controls(root):
                     (folder / 'mods/Cardboard.jar').unlink()
                 try:
                     cold_start(folder, launcher, all_mods, expected, profile, game)
+                    passed += 1
                     print('GENERATION_PASS', trial, stack, profile, flush=True)
                 except (AssertionError, RuntimeError, TimeoutError, subprocess.SubprocessError) as failure:
-                    generation_errors(folder)
+                    recorded = generation_errors(folder)
+                    if terrain_control.known_control_failure(folder, game, profile, expected, failure, recorded):
+                        known.append(folder.name)
+                        print(f'::warning::KNOWN_TERRALITH_CONTROL {folder.name} '
+                              'JFR confirmed Recursive update in StructureTemplateManager.get', flush=True)
+                        continue
                     failures.append(f'{folder.name}: {failure}')
                     print('GENERATION_FAIL', failures[-1], flush=True)
-    # Keep every fault, even if a later cold start succeeds.
+    # A reproduced baseline defect is always reported separately, never counted as a pass.
+    summary = f'World generation: {passed} passed, {len(known)} known control failures, {len(failures)} blocking failures'
+    print(summary, flush=True)
+    if os.environ.get('GITHUB_STEP_SUMMARY'):
+        with Path(os.environ['GITHUB_STEP_SUMMARY']).open('a') as report:
+            print('### ' + summary, file=report)
+            for name in known:
+                print(f'- {name} reproduced the Terralith recursive update. See worldgen-errors.log.', file=report)
     if failures:
         raise AssertionError('World generation failures: ' + '\n'.join(failures))
 

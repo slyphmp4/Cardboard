@@ -23,6 +23,7 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
 LOCK = json.loads((Path(__file__).with_name('port263-mods.lock.json')).read_text())
+CONSOLE_PROBLEM = re.compile(r'\[(?:[^\]]*/)?(?:ERROR|SEVERE|FATAL)\]|Mixin apply failed|Exception')
 OPTIONAL_COMPAT_WARNING_RE = re.compile(
     r'^\[\d{2}:\d{2}:\d{2}\] \[main/WARN\]: Error loading class: '
     r'(?P<target>ca/spottedleaf/starlight/common/(?:integration/v0/ChunkSystemHooks|thread/SchedulingUtil)) '
@@ -168,7 +169,7 @@ def verify_console_log(path, stack='stock'):
     lines = path.read_text(encoding='utf-8', errors='replace').splitlines()
     errors, expected = [], []
     for line in lines:
-        if not re.search(r'\[(?:[^\]]*/)?(?:ERROR|SEVERE|FATAL)\]|Mixin apply failed|Exception', line):
+        if not CONSOLE_PROBLEM.search(line):
             continue
         # The checksum-pinned C2ME JAR probes these two absent optional targets.
         # Match the complete WARN line, never an ERROR or another missing class.
@@ -242,6 +243,10 @@ def startup_threads(directory, phase, process):
             time.sleep(2)
 
 
+class ChunkGenerationFailure(RuntimeError):
+    """The live server logged a failed chunk step before completing startup."""
+
+
 def start(directory, phase, java, launcher='fabric-server-launch.jar', *, jvm_args=()):
     output = (directory / f'console-{phase}.log').open('w', encoding='utf-8')
     process = subprocess.Popen([java, '-Xms512m', '-Xmx2G', '-XX:NativeMemoryTracking=summary',
@@ -256,7 +261,7 @@ def start(directory, phase, java, launcher='fabric-server-launch.jar', *, jvm_ar
         text = (directory / f'console-{phase}.log').read_text(encoding='utf-8', errors='replace')
         # A failed worldgen worker can leave the server waiting for spawn forever.
         if 'net.minecraft.ReportedException: Exception generating new chunk' in text:
-            raise RuntimeError(f'Chunk generation failed during {phase} in {directory.name}')
+            raise ChunkGenerationFailure(f'Chunk generation failed during {phase} in {directory.name}')
         return 'RCON running on' in text and 'Done (' in text
     try:
         wait_until(ready, 240, 'Server startup timed out')

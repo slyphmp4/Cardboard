@@ -122,6 +122,7 @@ class GenerationControlsTest(unittest.TestCase):
                 raise RuntimeError('first launch failed')
 
         with tempfile.TemporaryDirectory() as tmp, redirect_stdout(StringIO()), \
+                patch.dict(stack.os.environ, {'GITHUB_STEP_SUMMARY': ''}), \
                 patch.object(stack.client, 'provision', provision), patch.object(stack.harness, 'download', download), \
                 patch.object(stack, 'cold_start', observe), self.assertRaisesRegex(AssertionError, 'first launch failed'):
             stack.generation_controls(Path(tmp) / 'hybrid-control')
