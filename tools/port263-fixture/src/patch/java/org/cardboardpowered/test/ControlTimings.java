@@ -35,21 +35,26 @@ final class ControlTimings {
             }
             stats.put("generation_16_ms", (System.nanoTime() - before) / 1e6);
         }
-        if (ticks == 3 * window) {
+        // Retain the original 300 + 600 control. Take another 1,200 samples in
+        // the same JVM after 2,100 ticks to separate warm-up from steady load.
+        if (ticks == 3 * window || ticks == 21 * window) {
             cpu = os.getProcessCpuTime();
             start = System.nanoTime();
         }
-        if (ticks <= 3 * window || ticks % window != 0) return;
+        if (ticks <= 3 * window || ticks % window != 0 || (ticks > 9 * window && ticks <= 21 * window)) return;
         for (long nanos : server.getTickTimesNanos()) {
             if (nanos <= 0) throw new AssertionError("Invalid native tick duration");
             samples.add(nanos);
         }
-        if (ticks != 9 * window) return;
+        if (ticks != 9 * window && ticks != 33 * window) return;
         long elapsed = System.nanoTime() - start;
-        stats.put("cpu_cores", (os.getProcessCpuTime() - cpu) / (double) elapsed);
-        stats.put("tps", samples.size() * 1e9 / elapsed);
-        stats.put("warmup_ticks", 3 * window);
-        stats.put("native_ns", samples);
+        String prefix = ticks == 9 * window ? "" : "late_";
+        stats.put(prefix + "cpu_cores", (os.getProcessCpuTime() - cpu) / (double) elapsed);
+        stats.put(prefix + "tps", samples.size() * 1e9 / elapsed);
+        stats.put(prefix + "warmup_ticks", ticks - samples.size());
+        stats.put(prefix + "native_ns", java.util.List.copyOf(samples));
+        samples.clear();
+        if (ticks == 9 * window) return;
         stats.put("jvm", System.getProperty("java.runtime.version"));
         stats.put("collectors", ManagementFactory.getGarbageCollectorMXBeans().stream().map(c -> c.getName()).toList());
         // Exclude the explicit GC and disk flush from steady-state samples.

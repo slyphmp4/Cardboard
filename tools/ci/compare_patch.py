@@ -40,7 +40,7 @@ def one(game, hybrid, repetition):
     ready = time.monotonic()
     rss = []
     try:
-        until = ready + 180
+        until = ready + 240
         while not (folder / 'native.json').is_file():
             if process.poll() is not None or time.monotonic() > until:
                 raise RuntimeError(f'Native tick observer failed in {folder.name}')
@@ -57,16 +57,20 @@ def one(game, hybrid, repetition):
     if f'Loading Minecraft {game} with Fabric Loader ' not in log.read_text():
         raise AssertionError('Paired control started a different game')
     samples = sorted(values.pop('native_ns'))
-    if len(samples) != 2 * values['warmup_ticks'] or not rss or min(samples) <= 0:
+    late = sorted(values.pop('late_native_ns'))
+    if (len(samples) != 2 * values['warmup_ticks'] or not rss or min(samples) <= 0
+            or values['late_warmup_ticks'] != 7 * values['warmup_ticks']
+            or len(late) != 2 * len(samples) or min(late) <= 0):
         raise AssertionError('Incomplete control samples')
     pauses = re.findall(r'\bPause [^\n]*? ([\d.]+)ms', (folder / 'gc-measure.log').read_text())
     hash_jar = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
     values.update(game=game, profile=profile, repetition=repetition, startup_s=ready - start,
-                  stop_s=elapsed, ticks=len(samples), rss_mib=statistics.median(rss[len(rss)//2:]),
+                  stop_s=elapsed, ticks=len(samples), late_ticks=len(late), rss_mib=statistics.median(rss[-120:]),
                   gc_count_total=len(pauses), gc_ms_total=sum(map(float, pauses)),
                   mods={p.name: hash_jar(p) for p in (folder / 'mods').glob('*.jar')})
     for p in (50, 95, 99):
         values[f'mspt_p{p}'] = samples[(len(samples) * p - 1) // 100] / 1e6
+        values[f'late_mspt_p{p}'] = late[(len(late) * p - 1) // 100] / 1e6
     print('PATCH_CONTROL', folder.name, json.dumps(values), flush=True)
     return values
 
