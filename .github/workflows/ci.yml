@@ -181,8 +181,7 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: "true"
           ALSOFT_DRIVERS: "null"
         run: |
-          sudo apt-get update
-          sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers libvulkan1 libflite1 xcursor-themes
+          bash tools/ci/install_client_graphics.sh
           python3 tools/ci/observe_patch.py
       - name: Compare both games with and without Cardboard on the same CPU
         if: ${{ !cancelled() && steps.migrate.outcome == 'success' }}
@@ -305,7 +304,7 @@ jobs:
         with:
           cache-provider: basic
       - name: Install software graphics and Xvfb
-        run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers libvulkan1 libflite1 xcursor-themes
+        run: bash tools/ci/install_client_graphics.sh
       - name: Fetch tested Cardboard binary
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -360,7 +359,7 @@ jobs:
         with:
           cache-provider: basic
       - name: Install software graphics and Xvfb
-        run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers libvulkan1 libflite1 xcursor-themes
+        run: bash tools/ci/install_client_graphics.sh
       - name: Fetch tested Cardboard binary
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -410,7 +409,7 @@ jobs:
         with:
           cache-provider: basic
       - name: Install software graphics and Xvfb
-        run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers libvulkan1 libflite1 xcursor-themes
+        run: bash tools/ci/install_client_graphics.sh
       - name: Open two worlds, verify owner login and close both
         shell: bash
         run: |
@@ -466,7 +465,7 @@ jobs:
         with:
           cache-provider: basic
       - name: Install software graphics and Xvfb
-        run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers libvulkan1 libflite1 xcursor-themes
+        run: bash tools/ci/install_client_graphics.sh
       - name: Prepare two clients and real LuckPerms
         run: ./gradlew -PintegratedSmoke -PlanSmoke prepareIntegratedLanSmoke --no-daemon --max-workers=2 --stacktrace
       - name: Join both LAN worlds, then verify LuckPerms on its dedicated server
