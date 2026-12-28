@@ -8,26 +8,9 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import terrain_control as control
 
-EVENT = """jdk.JavaExceptionThrow {
-  message = "Recursive update"
-  thrownClass = java.lang.IllegalStateException (classLoader = bootstrap)
-  eventThread = "Worker-Main-2" (javaThreadId = 51)
-  stackTrace = [
-    java.util.concurrent.ConcurrentHashMap.computeIfAbsent(Object, Function) line: 1779
-    net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager.get(Identifier) line: 85
-    net.minecraft.world.level.chunk.ChunkGenerator.createStructuresForSets(List) line: 517
-    java.util.concurrent.CompletableFuture$AsyncSupply.run() line: 1789
-    java.util.concurrent.ForkJoinPool.helpAsyncBlocker(Executor, ForkJoinPool$ManagedBlocker) line: 2674
-    java.util.concurrent.CompletableFuture.join() line: 2138
-    com.mojang.datafixers.types.Type.rewrite(TypeRewriteRule, PointFreeRule) line: 196
-    net.minecraft.util.datafix.DataFixTypes.updateToCurrentVersion(DataFixer, CompoundTag, int) line: 99
-    net.minecraft.world.level.levelgen.structure.templatesystem.loader.TemplateSource.readStructure(CompoundTag) line: 75
-    net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager.tryLoad(Identifier) line: 95
-    java.util.concurrent.ConcurrentHashMap.computeIfAbsent(Object, Function) line: 1724
-    net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager.get(Identifier) line: 85
-  ]
-}
-"""
+# Three recorded exceptions from the Fabric 26.4 reference in run 52266116136.
+EVENT = Path(__file__).with_name('terralith-control.jfr.txt').read_text()
+ROOT, WRAPPER, CHUNK = EVENT.split('\n\n')
 ERROR = """[08:54:12] [Worker-Main-1/ERROR]: Caught exception in thread Thread[#50,Worker-Main-1,5,main]
 net.minecraft.ReportedException: Exception generating new chunk
 Caused by: java.lang.IllegalStateException: Requested chunk unavailable during world generation
@@ -40,7 +23,7 @@ Caused by: java.lang.IllegalStateException: Requested chunk unavailable during w
 class TerrainControlTest(unittest.TestCase):
     def test_requires_matching_frames_in_a_single_event(self):
         self.assertTrue(control.record_worker_errors(StringIO(EVENT), StringIO()))
-        start, end = EVENT.split('    java.util.concurrent.CompletableFuture.join')
+        start, end = EVENT.split('    java.util.concurrent.CompletableFuture.join', 1)
         for raw in ('', EVENT.replace('Worker-Main-2', 'Server thread'),
                     EVENT.replace('Type.rewrite', 'Type.read'),
                     EVENT.replace('Recursive update', 'another cause'),
@@ -52,9 +35,35 @@ class TerrainControlTest(unittest.TestCase):
             with self.subTest(raw=raw):
                 self.assertFalse(control.record_worker_errors(StringIO(raw), StringIO()))
 
+    def test_only_complete_reference_stacks_are_accepted(self):
+        for before, after in (
+            ('line: 196', 'line: 197'),
+            ('    java.lang.Exception.<init>', '    other.Task.run() line: 42\n    java.lang.Exception.<init>'),
+            ('    java.util.concurrent.ForkJoinWorkerThread.run() line: 187', '    ...'),
+            ('TypeRewriteRule, PointFreeRule', 'OtherRule, PointFreeRule'),
+            ('CompletableFuture.encodeThrowable', 'CompletableFuture.otherMethod'),
+            ('WorldGenRegion.getChunk', 'OtherRegion.getChunk'),
+        ):
+            with self.subTest(before=before):
+                altered = EVENT.replace(before, after, 1)
+                self.assertNotEqual(altered, EVENT)
+                self.assertFalse(control.record_worker_errors(StringIO(altered), StringIO()))
+
+    def test_requires_matching_worker_and_subsequent_chunk_failure(self):
+        other_worker = EVENT.replace('Worker-Main-2', 'Worker-Main-4').replace('javaThreadId = 51', 'javaThreadId = 70')
+        self.assertTrue(control.record_worker_errors(StringIO(other_worker), StringIO()))
+        for raw in (ROOT, ROOT + '\n' + CHUNK, ROOT + '\n' + WRAPPER,
+                    ROOT + '\n' + WRAPPER.replace('Worker-Main-2', 'Worker-Main-4') + '\n' + CHUNK,
+                    ROOT + '\n' + WRAPPER.replace('javaThreadId = 51', 'javaThreadId = 70') + '\n' + CHUNK,
+                    CHUNK + ROOT + '\n' + WRAPPER, EVENT + ROOT[:-5]):
+            with self.subTest(size=len(raw)):
+                self.assertFalse(control.record_worker_errors(StringIO(raw), StringIO()))
+
     def test_another_worker_failure_after_diagnostic_limit_still_blocks(self):
         extra = EVENT.replace('java.lang.IllegalStateException', 'java.util.concurrent.CompletionException').replace('Recursive update', 'bad chunk')
-        self.assertFalse(control.record_worker_errors(StringIO(EVENT * 31 + extra), StringIO()))
+        many = (ROOT + '\n' + WRAPPER + '\n') * 31 + CHUNK
+        self.assertTrue(control.record_worker_errors(StringIO(many), StringIO()))
+        self.assertFalse(control.record_worker_errors(StringIO(many + extra), StringIO()))
         self.assertFalse(control.record_worker_errors(
             StringIO(EVENT + EVENT.replace('Recursive update', 'unrelated error')), StringIO()))
 

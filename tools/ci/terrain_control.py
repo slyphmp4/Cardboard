@@ -1,69 +1,81 @@
 """Narrow classification of the recorded Terralith defect on unpatched controls only."""
+import hashlib
 import re
 
 import port263_hardening as harness
 
-TEMPLATES = 'net.minecraft.world.level.levelgen.structure.templatesystem.'
-# Ordered frames from the 26.4 Fabric recording in run 52259785208. Require both
-# manager calls in one exception, not independent substrings across a recording.
-REENTRY = (
-    'java.util.concurrent.ConcurrentHashMap.computeIfAbsent',
-    TEMPLATES + 'StructureTemplateManager.get',
-    'net.minecraft.world.level.chunk.ChunkGenerator.createStructuresForSets',
-    'java.util.concurrent.CompletableFuture$AsyncSupply.run',
-    'java.util.concurrent.ForkJoinPool.helpAsyncBlocker',
-    'java.util.concurrent.CompletableFuture.join',
-    'com.mojang.datafixers.types.Type.rewrite',
-    'net.minecraft.util.datafix.DataFixTypes.updateToCurrentVersion',
-    TEMPLATES + 'loader.TemplateSource.readStructure',
-    TEMPLATES + 'StructureTemplateManager.tryLoad',
-    'java.util.concurrent.ConcurrentHashMap.computeIfAbsent',
-    TEMPLATES + 'StructureTemplateManager.get',
-)
+# Both unpatched Fabric references from run 52266116136, artifact 18039127633.
+# Hash every frame printed by JFR, including signatures, line numbers and the
+# last LF. Timestamps and worker identities vary between launches. Each root
+# must be wrapped on the same worker, then followed by the missing chunk.
+WRAP_83 = '0b4b3ae2c75e24f4df60fa1b6ee4a1785230b53611c26008e1aa0ce00d660076'
+WRAP_48 = '8fc1b789a845ee09e60d00e575b3be8ca4dc6843ab19208ddb0f85e17b3163d4'
+REENTRY_TO_WRAPPER = {
+    'd05e642af0f3ea4bc22370ef04bb68675e52a9ca0f37eb170dadf8acaecba9a7': WRAP_83,
+    '0e108285544b25281afbc94e696450fc57184a43fc3392b36c9743f047418c5c': WRAP_83,
+    'edbd351ebb12d0d599f2890376b9acdaf45570183cec854097e34a0372ad5d46': WRAP_83,
+    'c4bba128ad4be4eb3e5c3b7f9c15e7454e3c4b2d1223fd99f6ba30fcbeb9a2fb': WRAP_48,
+}
+MISSING_CHUNK = 'f559cb771aca734c4fb6569f580bc9441727583b47c603dee36dd77b1fc4e931'
+WORKER = re.compile(r'^  eventThread = "(Worker-Main-\d+)" \(javaThreadId = (\d+)\)$', re.M)
 
 
-def reentrant_template_event(event):
-    if ('  message = "Recursive update"\n' not in event
-            or '  thrownClass = java.lang.IllegalStateException (classLoader = bootstrap)\n' not in event
-            or not re.search(r'^  eventThread = "Worker-Main-\d+" \(javaThreadId = \d+\)$', event, re.M)):
-        return False
-    frames = iter(re.findall(r'^    ([\w.$<>]+)\(.*\) line: \d+$', event, re.M))
-    return all(method in frames for method in REENTRY)
+def frame_digest(event):
+    _, marker, trace = event.partition('  stackTrace = [\n')
+    end = '  ]\n}\n'
+    if marker and trace.endswith(end):
+        return hashlib.sha256(trace[:-len(end)].encode('utf-8')).hexdigest()
 
 
 def record_worker_errors(raw, log):
     """Keep reading after the diagnostic limit. A different failed task blocks classification."""
     event = []
     count = 0
+    pending = {}
     matched = False
+    chunk = False
     unexpected = False
     for line in raw:
         if line.strip() == 'jdk.JavaExceptionThrow {':
-            event = []
+            if event:
+                unexpected = True
+            event = [line]
+            continue
+        if not event:
+            continue
         event.append(line)
         if line.strip() != '}':
             continue
         block = ''.join(event)
         event.clear()
-        if '  message = "Recursive update"\n' in block:
-            if reentrant_template_event(block):
-                matched = True
-            else:
-                unexpected = True
-        elif ('thrownClass = java.lang.IllegalStateException ' in block and 'eventThread = "Worker-Main-' in block
-              and not ('  message = "Requested chunk unavailable during world generation"\n' in block
-                       and 'WorldGenRegion.getChunk(' in block)):
-            unexpected = True
-        # CompletionException is how the chunk scheduler receives a failed structure start.
-        if ('thrownClass = java.util.concurrent.CompletionException ' in block
-                and 'eventThread = "Worker-Main-' in block
-                and '  message = "java.lang.IllegalStateException: Recursive update"\n' not in block):
-            unexpected = True
         important = 'Recursive update' in block or 'WorldGenRegion.getChunk' in block
         if important or (count < 30 and ('StructureTemplateManager.' in block or 'ChunkGenerator.create' in block)):
             log.write(block)
             count += 1
-    return matched and not unexpected
+        worker = WORKER.search(block)
+        illegal = '  thrownClass = java.lang.IllegalStateException (classLoader = bootstrap)\n' in block
+        completion = '  thrownClass = java.util.concurrent.CompletionException (classLoader = bootstrap)\n' in block
+        if not (worker and (illegal or completion)) and 'Recursive update' not in block:
+            continue
+        digest = frame_digest(block)
+        if not worker or not digest or chunk:
+            unexpected = True
+        elif illegal and '  message = "Recursive update"\n' in block:
+            if worker.groups() in pending or digest not in REENTRY_TO_WRAPPER:
+                unexpected = True
+            else:
+                pending[worker.groups()] = REENTRY_TO_WRAPPER[digest]
+        elif completion and '  message = "java.lang.IllegalStateException: Recursive update"\n' in block:
+            if pending.pop(worker.groups(), None) != digest:
+                unexpected = True
+            else:
+                matched = True
+        elif (illegal and '  message = "Requested chunk unavailable during world generation"\n' in block
+              and digest == MISSING_CHUNK and matched and not pending):
+            chunk = True
+        else:
+            unexpected = True
+    return chunk and not (event or pending or unexpected)
 
 
 def known_control_failure(folder, game, profile, expected, failure, recorded):
