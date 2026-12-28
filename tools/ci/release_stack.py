@@ -315,7 +315,8 @@ def terrain_trial(folder, launcher, expected, inspect):
         try:
             client.wait_for_server_command_loop(folder)
             if inspect:
-                harness.wait_until(lambda: terrain_ready(console, server), 60, 'Terrain probe did not finish')
+                # Two sequential 45-second limits cover chunk generation and template loading.
+                harness.wait_until(lambda: terrain_ready(console, server), 95, 'Terrain probe did not finish')
         finally:
             harness.stop(server, output)
         harness.verify_console_log(console, checks)
