@@ -219,6 +219,14 @@ def prepare(directory, stack):
 
 def startup_threads(directory, phase, process):
     """Keep two JVM snapshots when a worker fails or startup stalls."""
+    if phase == 'generation' and process.poll() is None:
+        # A hung JVM may require SIGKILL before the normal dump-on-exit hook runs.
+        try:
+            subprocess.run(['jcmd', str(process.pid), 'JFR.dump', 'name=Generation',
+                            'filename=' + str((directory / 'failure.jfr').resolve())],
+                           capture_output=True, timeout=10, check=True)
+        except (OSError, subprocess.SubprocessError) as error:
+            print(f'Could not capture generation recording: {error}', flush=True)
     for index in (1, 2):
         if process.poll() is not None:
             break

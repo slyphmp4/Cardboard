@@ -13,6 +13,40 @@ import release_stack as stack
 
 
 class GenerationControlsTest(unittest.TestCase):
+    def test_terrain_stress_preserves_failed_trial_and_starts_fresh(self):
+        counts = Counter()
+        inspected = set()
+        files = {mod['name'].split()[0].lower(): mod['file']
+                 for mod in stack.harness.LOCK['hybrid'] + stack.harness.LOCK['performance']}
+
+        def provision(root, profile):
+            (root / 'mods').mkdir(parents=True)
+            (root / 'server.properties').write_text('level-type=minecraft:flat\nlevel-seed=263264\n')
+            return 'test-launcher'
+
+        def observe(folder, launcher, expected, inspect):
+            properties = (folder / 'server.properties').read_text()
+            self.assertIn('level-type=minecraft:normal\n', properties)
+            self.assertEqual(properties.count('level-seed='), 1)
+            self.assertEqual({name for name, file in files.items() if (folder / 'mods' / file).exists()}, expected)
+            self.assertTrue({'terralith', 'lithostitched'} <= expected)
+            (folder / 'audit-world').mkdir()
+            key = frozenset(expected)
+            counts[key] += 1
+            if inspect:
+                inspected.add(key)
+            if sum(counts.values()) == 1:
+                raise RuntimeError('failed cold start')
+
+        with tempfile.TemporaryDirectory() as tmp, redirect_stdout(StringIO()), \
+                patch.object(stack.client, 'provision', provision), \
+                patch.object(stack.harness, 'download', lambda url, target, *args: target.touch()), \
+                patch.object(stack, 'terrain_trial', observe), self.assertRaisesRegex(AssertionError, 'failed cold start'):
+            stack.terrain_stress(Path(tmp) / 'terrain-stress')
+        self.assertEqual(len(inspected), 3)
+        self.assertEqual(counts, {frozenset(files): 8, frozenset(files) - {'c2me'}: 8,
+                                  frozenset({'terralith', 'lithostitched'}): 8})
+
     def test_isolated_versions_and_all_trials_after_failure(self):
         counts = Counter()
         pins = stack.harness.LOCK['terrain_control_26_4']

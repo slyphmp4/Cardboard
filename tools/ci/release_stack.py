@@ -173,8 +173,44 @@ def check_hybrid_mods(log, expected, with_c2me):
     return loaded
 
 
+def generation_errors(folder):
+    """Keep the original worker exceptions when the delayed crash is hidden by a missing chunk."""
+    recording = folder / 'failure.jfr'
+    if not recording.exists():
+        recording = folder / 'generation.jfr'
+    if not recording.is_file():
+        return
+    try:
+        # Only the filtered stacks are uploaded. Recordings and unrelated exceptions stay local.
+        with (folder / 'events.txt').open('w+') as raw, (folder / 'worldgen-errors.log').open('w') as log:
+            subprocess.run(['jfr', 'print', '--events', 'jdk.JavaExceptionThrow', '--stack-depth', '64',
+                            str(recording)], stdout=raw, timeout=60, check=True)
+            raw.seek(0)
+            event = []
+            count = 0
+            for line in raw:
+                event.append(line)
+                if line.strip() != '}':
+                    continue
+                block = ''.join(event)
+                event.clear()
+                if any(key in block for key in ('Recursive update', 'StructureTemplateManager.',
+                                                'ChunkGenerator.create', 'WorldGenRegion.getChunk')):
+                    log.write(block)
+                    count += 1
+                    if count >= 30:
+                        break
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f'Could not decode generation recording: {error}', flush=True)
+    finally:
+        (folder / 'events.txt').unlink(missing_ok=True)
+
+
 def cold_start(folder, launcher, all_mods, expected, profile, game):
-    server, output = harness.start(folder, 'generation', shutil.which('java'), launcher)
+    recording = ('-XX:StartFlightRecording=name=Generation,settings=none,+jdk.JavaExceptionThrow#enabled=true,'
+                 '+jdk.JavaExceptionThrow#stackTrace=true,+jdk.ThreadStart#enabled=true,maxsize=32m,'
+                 'filename=generation.jfr,dumponexit=true')
+    server, output = harness.start(folder, 'generation', shutil.which('java'), launcher, jvm_args=[recording])
     try:
         client.wait_for_server_command_loop(folder)
     finally:
@@ -189,6 +225,12 @@ def cold_start(folder, launcher, all_mods, expected, profile, game):
         raise AssertionError('Incorrect generation profile')
     if not (folder / 'audit-world/level.dat').is_file():
         raise AssertionError('No saved world')
+    threads = subprocess.check_output(['jfr', 'print', '--events', 'jdk.ThreadStart',
+                                       str(folder / 'generation.jfr')], text=True, timeout=30)
+    if 'thread = "Cardboard Terralith templates"' in threads:
+        if game != harness.LOCK['minecraft'] or profile != 'cardboard' or 'terralith' not in expected:
+            raise AssertionError('Unexpected template isolation on a control')
+        print('TERRALITH_LOADER_ACTIVE', folder.name, flush=True)
 
 
 def generation_controls(root):
@@ -230,11 +272,73 @@ def generation_controls(root):
                     cold_start(folder, launcher, all_mods, expected, profile, game)
                     print('GENERATION_PASS', trial, stack, profile, flush=True)
                 except (AssertionError, RuntimeError, TimeoutError) as failure:
+                    generation_errors(folder)
                     failures.append(f'{folder.name}: {failure}')
                     print('GENERATION_FAIL', failures[-1], flush=True)
     # Keep every fault, even if a later cold start succeeds.
     if failures:
         raise AssertionError('World generation failures: ' + '\n'.join(failures))
+
+
+def terrain_trial(folder, launcher, expected, inspect):
+    with_c2me = 'c2me' in expected
+    checks = 'performance' if with_c2me else 'stock'
+    if inspect:
+        shutil.copyfile(client.FIXTURES / 'PatchControl.jar', folder / 'mods/PatchControl.jar')
+        (folder / 'check-terralith').touch()
+    initial = None
+    for phase in (('initial', 'restart') if inspect else ('initial',)):
+        if phase == 'restart':
+            (folder / 'restore-terralith').touch()
+        server, output = harness.start(folder, phase, shutil.which('java'), launcher)
+        try:
+            client.wait_for_server_command_loop(folder)
+        finally:
+            harness.stop(server, output)
+        console = folder / f'console-{phase}.log'
+        harness.verify_console_log(console, checks)
+        log = console.read_text(errors='replace')
+        loaded = check_hybrid_mods(log, expected | {'cardboard'}, with_c2me)
+        if f"Loading Minecraft {harness.LOCK['minecraft']} with Fabric Loader " not in log:
+            raise AssertionError('Incorrect terrain game version')
+        if ('cardboard_patch_control' in loaded) != inspect or not (folder / 'audit-world/level.dat').is_file():
+            raise AssertionError('Wrong terrain fixture or missing world')
+        if inspect:
+            evidence = [line.split('TERRALITH_PROBE_PASS ', 1)[1] for line in log.splitlines()
+                        if 'TERRALITH_PROBE_PASS ' in line]
+            if len(evidence) != 1 or 'templates=366' not in evidence[0]:
+                raise AssertionError('Missing terrain probe evidence')
+            if phase == 'restart' and evidence != initial:
+                raise AssertionError(f'Generated terrain changed across restart: {initial} vs {evidence}')
+            initial = evidence
+            print('TERRALITH_VERIFIED', folder.name, phase, evidence[0], flush=True)
+
+
+def terrain_stress(root):
+    """Cold generation at normal worker counts with no JVM recording or modified resources."""
+    launcher = client.provision(root, 'cardboard')
+    all_mods = provision_hybrid(root, True)
+    files = {mod['name'].split()[0].lower(): mod['file']
+             for mod in harness.LOCK['hybrid'] + harness.LOCK['performance']}
+    stacks = {'terrain-only': {'terralith', 'lithostitched'}, 'full': all_mods - {'c2me'}, 'c2me': all_mods}
+    failures = []
+    for trial, seed in enumerate((263264, 263264, 263264, 263264, 263264, -2641, 17041, 987654321), 1):
+        for stack, expected in stacks.items():
+            folder = root.with_name(f'{root.name}-{trial}-{stack}')
+            shutil.copytree(root, folder)
+            for mod in all_mods - expected:
+                (folder / 'mods' / files[mod]).unlink()
+            properties = folder / 'server.properties'
+            lines = [line for line in properties.read_text().splitlines() if not line.startswith('level-seed=')]
+            properties.write_text('\n'.join(lines + [f'level-seed={seed}', '']))
+            try:
+                terrain_trial(folder, launcher, expected, trial == 1)
+                print('TERRALITH_PASS', trial, stack, seed, flush=True)
+            except (AssertionError, RuntimeError, TimeoutError, subprocess.TimeoutExpired) as failure:
+                failures.append(f'{folder.name}: {failure}')
+                print('TERRALITH_FAIL', failures[-1], flush=True)
+    if failures:
+        raise AssertionError('Terralith stress failures: ' + '\n'.join(failures))
 
 
 def walk_sessions(root, phase, console):
@@ -292,6 +396,8 @@ def travel_control(root, launcher, args):
 def run(root, profile):
     if profile == 'hybrid-control':
         return generation_controls(root)
+    if profile == 'terrain-stress':
+        return terrain_stress(root)
     hybrid = profile in ('hybrid', 'hybrid-c2me')
     with_c2me = profile == 'hybrid-c2me'
     checks = 'performance' if with_c2me else 'stock'

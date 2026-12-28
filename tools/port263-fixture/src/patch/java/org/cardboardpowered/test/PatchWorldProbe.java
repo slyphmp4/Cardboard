@@ -24,6 +24,10 @@ public final class PatchWorldProbe implements ModInitializer {
     private final java.util.List<BlockPos> tickets = new java.util.ArrayList<>();
 
     @Override public void onInitialize() {
+        if (Files.exists(Path.of("check-terralith"))) {
+            ServerLifecycleEvents.SERVER_STARTED.register(server -> TerralithProbe.inspect(server.overworld()));
+            return;
+        }
         if (Files.exists(Path.of("observe-spawns"))) new SpawnControl().register();
         if (Files.exists(Path.of("measure-ticks"))) {
             new ControlTimings().register();

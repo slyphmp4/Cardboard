@@ -333,10 +333,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        stack: [clover, clover-graves-2.2, carpet, velocity, hybrid, hybrid-c2me, hybrid-control, worldedit, travel]
+        stack: [clover, clover-graves-2.2, carpet, velocity, hybrid, hybrid-c2me, hybrid-control, terrain-stress, worldedit, travel]
     needs: cardboard
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ matrix.stack == 'travel' && 90 || 20 }}
+    timeout-minutes: ${{ matrix.stack == 'travel' && 90 || (matrix.stack == 'terrain-stress' || matrix.stack == 'hybrid-control') && 35 || 20 }}
     permissions:
       contents: read
       actions: read
@@ -368,7 +368,7 @@ jobs:
           path: build/libs
       - name: Build the independent client and fixture
         run: |
-          ./gradlew -p tools/port263-fixture releaseProbeJar --no-daemon --max-workers=2
+          ./gradlew -p tools/port263-fixture releaseProbeJar patchControlJar --no-daemon --max-workers=2
           ./gradlew -p tools/direct-client classes --no-daemon --max-workers=2
       - name: Verify guest state across reconnects and a restart
         env:
