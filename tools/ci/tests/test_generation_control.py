@@ -55,6 +55,9 @@ class GenerationControlsTest(unittest.TestCase):
             self.assertEqual(order, ['ready', 'dump', 'halt'])
             self.assertEqual(read.call_args.args[0][-1], str(folder / 'ready.jfr'))
             self.assertIn('TERRALITH_LOADER_ACTIVE', output.getvalue())
+            read.return_value = 'thread = "Worker-Main-1"'
+            with self.assertRaisesRegex(AssertionError, 'Wrong terrain loader activity'):
+                stack.cold_start(folder, 'launcher', {'terralith'}, {'terralith'}, 'cardboard', '26.4.1')
 
     def test_terrain_stress_preserves_failed_trial_and_starts_fresh(self):
         counts = Counter()

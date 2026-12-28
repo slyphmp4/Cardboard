@@ -233,9 +233,12 @@ def cold_start(folder, launcher, all_mods, expected, profile, game):
         raise AssertionError('No saved world')
     threads = subprocess.check_output(['jfr', 'print', '--events', 'jdk.ThreadStart', str(snapshot)],
                                       text=True, timeout=30)
-    if 'thread = "Cardboard Terralith templates"' in threads:
-        if game != harness.LOCK['minecraft'] or profile != 'cardboard' or 'terralith' not in expected:
-            raise AssertionError('Unexpected template isolation on a control')
+    isolated = 'thread = "Cardboard Terralith templates"' in threads
+    # This pinned seed requests cold templates on each of the two terrain stacks.
+    required = game == harness.LOCK['minecraft'] and profile == 'cardboard' and 'terralith' in expected
+    if isolated != required:
+        raise AssertionError(f'Wrong terrain loader activity in {folder.name}: expected={required}, active={isolated}')
+    if isolated:
         print('TERRALITH_LOADER_ACTIVE', folder.name, flush=True)
 
 
