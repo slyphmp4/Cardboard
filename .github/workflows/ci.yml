@@ -104,7 +104,7 @@ jobs:
     name: Modded world upgrades from 26.3 and 26.4 with rollback
     needs: cardboard
     runs-on: ubuntu-24.04
-    timeout-minutes: 55
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -197,6 +197,7 @@ jobs:
             build/world-upgrade/*/observe-*/client.log
             build/patch-performance/comparison.json
             build/patch-performance/*/native.json
+            build/patch-performance/*/loaded.json
             build/patch-performance/*/*.log
             previous/build/world-upgrade/report.json
             previous/build/world-upgrade/*/console-*.log
