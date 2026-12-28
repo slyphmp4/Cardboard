@@ -3,6 +3,7 @@ from collections import Counter
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
+from types import SimpleNamespace
 import sys
 import tempfile
 import unittest
@@ -13,6 +14,34 @@ import release_stack as stack
 
 
 class GenerationControlsTest(unittest.TestCase):
+    def test_control_dumps_before_cardboard_halts(self):
+        order = []
+
+        def capture(command, **kwargs):
+            self.assertEqual(command[:4], ['jcmd', '123', 'JFR.dump', 'name=Generation'])
+            self.assertEqual(command[4], 'filename=' + str((folder / 'ready.jfr').resolve()))
+            (folder / 'ready.jfr').write_bytes(b'live snapshot')
+            order.append('dump')
+
+        def stop(*args):
+            (folder / 'generation.jfr').touch()
+            order.append('halt')
+
+        with tempfile.TemporaryDirectory() as tmp, redirect_stdout(StringIO()) as output, \
+                patch.object(stack.harness, 'start', return_value=(SimpleNamespace(pid=123), None)), \
+                patch.object(stack.client, 'wait_for_server_command_loop', side_effect=lambda _: order.append('ready')), \
+                patch.object(stack.harness, 'stop', stop), patch.object(stack.subprocess, 'run', capture), \
+                patch.object(stack.subprocess, 'check_output', return_value='thread = "Cardboard Terralith templates"') as read:
+            folder = Path(tmp)
+            (folder / 'audit-world').mkdir()
+            (folder / 'audit-world/level.dat').touch()
+            (folder / 'console-generation.log').write_text(
+                'Loading Minecraft 26.4.1 with Fabric Loader 0.20.1\n- cardboard test\n- terralith test\n')
+            stack.cold_start(folder, 'launcher', {'terralith'}, {'terralith'}, 'cardboard', '26.4.1')
+            self.assertEqual(order, ['ready', 'dump', 'halt'])
+            self.assertEqual(read.call_args.args[0][-1], str(folder / 'ready.jfr'))
+            self.assertIn('TERRALITH_LOADER_ACTIVE', output.getvalue())
+
     def test_terrain_stress_preserves_failed_trial_and_starts_fresh(self):
         counts = Counter()
         inspected = set()

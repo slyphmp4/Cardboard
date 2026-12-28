@@ -175,10 +175,9 @@ def check_hybrid_mods(log, expected, with_c2me):
 
 def generation_errors(folder):
     """Keep the original worker exceptions when the delayed crash is hidden by a missing chunk."""
-    recording = folder / 'failure.jfr'
-    if not recording.exists():
-        recording = folder / 'generation.jfr'
-    if not recording.is_file():
+    recording = next((p for p in (folder / 'failure.jfr', folder / 'ready.jfr', folder / 'generation.jfr')
+                      if p.is_file() and p.stat().st_size), None)
+    if recording is None:
         return
     try:
         # Only the filtered stacks are uploaded. Recordings and unrelated exceptions stay local.
@@ -213,6 +212,13 @@ def cold_start(folder, launcher, all_mods, expected, profile, game):
     server, output = harness.start(folder, 'generation', shutil.which('java'), launcher, jvm_args=[recording])
     try:
         client.wait_for_server_command_loop(folder)
+        # A normal server stop can halt the JVM before its JFR exit hook writes data.
+        # Capture a complete snapshot while the VM is alive, after spawn is ready.
+        snapshot = folder / 'ready.jfr'
+        subprocess.run(['jcmd', str(server.pid), 'JFR.dump', 'name=Generation',
+                        'filename=' + str(snapshot.resolve())], timeout=15, check=True)
+        if not snapshot.is_file() or not snapshot.stat().st_size:
+            raise AssertionError('Empty live generation recording')
     finally:
         harness.stop(server, output)
     log = folder / 'console-generation.log'
@@ -225,8 +231,8 @@ def cold_start(folder, launcher, all_mods, expected, profile, game):
         raise AssertionError('Incorrect generation profile')
     if not (folder / 'audit-world/level.dat').is_file():
         raise AssertionError('No saved world')
-    threads = subprocess.check_output(['jfr', 'print', '--events', 'jdk.ThreadStart',
-                                       str(folder / 'generation.jfr')], text=True, timeout=30)
+    threads = subprocess.check_output(['jfr', 'print', '--events', 'jdk.ThreadStart', str(snapshot)],
+                                      text=True, timeout=30)
     if 'thread = "Cardboard Terralith templates"' in threads:
         if game != harness.LOCK['minecraft'] or profile != 'cardboard' or 'terralith' not in expected:
             raise AssertionError('Unexpected template isolation on a control')
@@ -271,7 +277,7 @@ def generation_controls(root):
                 try:
                     cold_start(folder, launcher, all_mods, expected, profile, game)
                     print('GENERATION_PASS', trial, stack, profile, flush=True)
-                except (AssertionError, RuntimeError, TimeoutError) as failure:
+                except (AssertionError, RuntimeError, TimeoutError, subprocess.SubprocessError) as failure:
                     generation_errors(folder)
                     failures.append(f'{folder.name}: {failure}')
                     print('GENERATION_FAIL', failures[-1], flush=True)
