@@ -67,24 +67,42 @@ class TerrainControlTest(unittest.TestCase):
         self.assertFalse(control.record_worker_errors(
             StringIO(EVENT + EVENT.replace('Recursive update', 'unrelated error')), StringIO()))
 
-    def classify(self, game='26.4', profile='fabric', *, recorded=True, error=ERROR, failure=None, extra=''):
+    def classify(self, game='26.4', profile='fabric', *, recorded='fabric-terrain', error=ERROR, failure=None,
+                 extra='', full=False):
         api = '0.169.4+26.4' if game == '26.4' else '0.170.1+26.4.1'
         version = '26.4.3' if game == '26.4' else '26.4.4-dev.1'
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)
+            versions = control.FULL if full else control.TERRAIN
             (path / 'console-generation.log').write_text(
                 f'Loading Minecraft {game} with Fabric Loader 0.20.1\n- minecraft {game}\n- fabric-api {api}\n'
-                '- terralith 3.0.0+26.4\n- lithostitched 2.0.9\n'
+                + ''.join(f'- {mod} {pin}\n' for mod, pin in versions.items())
                 + (f'- cardboard {version}\n' if profile == 'cardboard' else '') + error + extra)
-            return control.known_control_failure(path, game, profile, {'terralith', 'lithostitched'},
+            return control.known_control_failure(path, game, profile, set(versions),
                                                  failure or control.harness.ChunkGenerationFailure(), recorded)
+
+    def test_exact_stack_is_bound_to_the_recorded_control(self):
+        controls = [('26.4', 'fabric', False, 'zoc000'), ('26.4.1', 'fabric', False, 'zoc000'),
+                    ('26.4', 'cardboard', False, 'bjg000'), ('26.4.1', 'fabric', True, 'bjl000')]
+        for uid in ('zoc000', 'bjg000', 'bjl000', 'zzz000'):
+            trace = EVENT.replace('redirect$zoc000$', f'redirect${uid}$')
+            recorded = control.record_worker_errors(StringIO(trace), StringIO())
+            for game, profile, full, expected in controls:
+                with self.subTest(uid=uid, game=game, profile=profile, full=full):
+                    self.assertEqual(self.classify(game, profile, full=full, recorded=recorded), uid == expected)
+            for full in (False, True):
+                self.assertFalse(self.classify('26.4.1', 'cardboard', full=full, recorded=recorded))
+        mixed = ROOT + '\n' + WRAPPER + '\n' + EVENT.replace('redirect$zoc000$', 'redirect$bjg000$')
+        self.assertFalse(control.record_worker_errors(StringIO(mixed), StringIO()))
+        self.assertFalse(self.classify('26.4.1', full=True, recorded='fabric-full', extra='- lithium unexpected\n'))
 
     def test_candidate_never_qualifies_and_only_pinned_controls_are_eligible(self):
         self.assertFalse(self.classify('26.4.1', 'cardboard'))
         self.assertFalse(self.classify('26.4.2'))
         self.assertTrue(self.classify('26.4.1'))
         self.assertTrue(self.classify('26.4'))
-        self.assertTrue(self.classify('26.4', 'cardboard'))
+        self.assertTrue(self.classify('26.4', 'cardboard', recorded='cardboard-264'))
+        self.assertFalse(self.classify('26.4', 'cardboard'))
         self.assertFalse(self.classify(extra='- cardboard 26.4.4-dev.1\n'))
         self.assertFalse(self.classify(extra='- c2me test\n'))
         self.assertFalse(self.classify(extra='- lithostitched other\n'))
