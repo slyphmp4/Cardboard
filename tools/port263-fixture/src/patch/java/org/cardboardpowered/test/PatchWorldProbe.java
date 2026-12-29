@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.CompletableFuture;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -33,11 +34,29 @@ public final class PatchWorldProbe implements ModInitializer {
             new ControlTimings().register();
             return;
         }
-        if (Files.exists(Path.of("check-patch"))) {
-            // Light propagation is asynchronous. Let the server process the new
-            // skylight column before asking whether the roof blocks rain.
+        boolean prepare = Files.exists(Path.of("prepare-old-map"));
+        if (prepare || Files.exists(Path.of("check-patch"))) {
+            // Queue POST_UPDATE barriers after chunk loading. Keep ticking while
+            // the light engine drains both columns, then inspect exactly once.
             ServerTickEvents.END_SERVER_TICK.register(server -> {
-                if (server.getTickCount() == 20) inspectRain(server.overworld());
+                var level = server.overworld();
+                if (server.getTickCount() == 20) {
+                    var light = level.getChunkSource().getLightEngine();
+                    var old = light.waitForPendingTasks(SITE.getX() >> 4, SITE.getZ() >> 4);
+                    lighting = prepare ? old : CompletableFuture.allOf(old,
+                            light.waitForPendingTasks(FRESH.getX() >> 4, FRESH.getZ() >> 4));
+                }
+                if (lighting == null || !lighting.isDone()) return;
+                lighting.join();
+                lighting = null;
+                if (prepare) {
+                    if (level.canSeeSky(SITE) || !level.canSeeSky(SITE.east(3)))
+                        throw new AssertionError("Invalid source skylight under or beside the old roof");
+                    releaseTickets(level);
+                    System.out.println("PATCH_SOURCE_LIGHT_PASS");
+                } else {
+                    inspectRain(level);
+                }
             });
         }
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
@@ -49,6 +68,8 @@ public final class PatchWorldProbe implements ModInitializer {
         });
     }
 
+    private CompletableFuture<?> lighting;
+
     private void inspect(ServerLevel level) throws IOException {
         boolean create = Files.exists(Path.of("prepare-old-map"));
         if (create) {
@@ -58,6 +79,7 @@ public final class PatchWorldProbe implements ModInitializer {
             data.setColor(21, 17, (byte) 37);
             level.setMapData(id, data);
             Files.writeString(MARKER, Integer.toString(id.id()));
+            if (level.setChunkForced(SITE.getX() >> 4, SITE.getZ() >> 4, true)) tickets.add(SITE);
             level.setBlockAndUpdate(SITE.above(3), Blocks.STONE.defaultBlockState());
         }
         int id = Integer.parseInt(Files.readString(MARKER));
@@ -77,6 +99,11 @@ public final class PatchWorldProbe implements ModInitializer {
             level.setBlockAndUpdate(FRESH.above(3), Blocks.STONE.defaultBlockState());
         }
         System.out.println("PATCH_MAP_PASS id=" + id + " pixel=" + map.colors[PIXEL]);
+    }
+
+    private void releaseTickets(ServerLevel level) {
+        for (var site : tickets) level.setChunkForced(site.getX() >> 4, site.getZ() >> 4, false);
+        tickets.clear();
     }
 
     private void inspectRain(ServerLevel level) {
@@ -99,8 +126,7 @@ public final class PatchWorldProbe implements ModInitializer {
             }
         } finally {
             level.setRainLevel(saved);
-            for (var site : tickets) level.setChunkForced(site.getX() >> 4, site.getZ() >> 4, false);
-            tickets.clear();
+            releaseTickets(level);
         }
         System.out.println("PATCH_RAIN_PASS old=2 new=2");
     }

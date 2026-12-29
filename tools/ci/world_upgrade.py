@@ -23,16 +23,18 @@ def fingerprint(root):
 
 
 def wait_for_rain(directory, phase):
-    if (directory / 'check-patch').exists():
+    preparing = (directory / 'prepare-old-map').exists()
+    if preparing or (directory / 'check-patch').exists():
+        marker = 'PATCH_SOURCE_LIGHT_PASS' if preparing else 'PATCH_RAIN_PASS'
         log = directory / f'console-{phase}.log'
 
         def checked():
             output = log.read_text(errors='replace')
             if 'AssertionError' in output or 'Encountered an unexpected exception' in output:
                 raise AssertionError(f'Weather control failed on {phase}\n' + '\n'.join(output.splitlines()[-40:]))
-            return 'PATCH_RAIN_PASS' in output
+            return marker in output
 
-        current.wait_until(checked, 45, 'Server did not confirm both roof and open-sky controls')
+        current.wait_until(checked, 45, f'Server did not confirm {marker}')
         for line in log.read_text(errors='replace').splitlines():
             if 'PATCH_WEATHER ' in line:
                 print(phase, line, flush=True)
