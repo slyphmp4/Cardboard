@@ -124,7 +124,10 @@ public class ClickCallbackProviderImpl implements ClickCallback.Provider {
                 this.callbacks.values().removeIf(callback -> !callback.valid());
             }
 
-            // Add entries from queue
+            drainRegistrations();
+        }
+
+        private void drainRegistrations() {
             StoredCallback<C, I> callback;
             while ((callback = this.queue.poll()) != null) {
                 this.callbacks.put(callback.id(), callback);
@@ -132,6 +135,10 @@ public class ClickCallbackProviderImpl implements ClickCallback.Provider {
         }
 
         final void tryConsumeCallback(final I key, final Consumer<? super C> callbackConsumer) {
+            // An async registration can reach the client after the tick's
+            // queue drain and return a click before the next network tick.
+            // Only the server thread moves registrations into the active map.
+            drainRegistrations();
             final StoredCallback<C, I> callback = this.callbacks.get(key);
             if (callback != null && callback.valid()) {
                 callback.takeUse();
