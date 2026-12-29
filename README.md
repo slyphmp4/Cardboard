@@ -8,7 +8,7 @@ Cardboard is an implementation of the popular Bukkit/Spigot/Paper Modding API fo
 Fabric version chart:
 | Support  | Minecraft        | Git Branch  | Dev Status |
 |----------|------------------|-------------|------------|
-| In test | Fabric 26.4.1 | port/26.4.1 | [Development build 26.4.4-dev.1](docs/ports/26.4.1.md) |
+| &#x2705; | Fabric 26.4.1 | ver/26.4.1 | [Release 26.4.4](docs/releases/26.4.4.md) |
 | &#x2705; | Fabric 26.4 | ver/26.4 | [Release 26.4.3](docs/releases/26.4.3.md) |
 | &#x2705; | Fabric 26.3 | ver/26.3 | Release 26.3.3 |
 | &#x2705; | Fabric 26.2 | ver/26.2 | Stable 26.2.28 |
@@ -90,7 +90,7 @@ canonical JARs and its comparison report for 7 days.
 
 ### 26.4.1 compatibility
 
-This development branch targets Minecraft 26.4.1, Fabric Loader 0.20.1,
+Cardboard 26.4.4 targets Minecraft 26.4.1, Fabric Loader 0.20.1,
 Fabric API 0.170.1+26.4.1 and Paper API 26.4.1.build.91-beta.
 The existing Cardboard tag `v26.4.1` targets the earlier Minecraft 26.4.
 Use disposable saves for testing. Back up the entire stopped server and
