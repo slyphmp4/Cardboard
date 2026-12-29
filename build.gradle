@@ -152,7 +152,14 @@ loom {
 repositories {
     maven { url = 'https://jitpack.io' }
     maven { url = 'https://repo.codemc.io/repository/maven-releases/' }
-	maven { url = 'https://repo.spongepowered.org/maven' }
+	maven {
+        url = 'https://repo.spongepowered.org/maven'
+        // A Sponge outage must not block these Paper-hosted artifacts.
+        content {
+            excludeModule 'io.papermc.paper', 'paper-api'
+            excludeModule 'net.md-5', 'bungeecord-chat'
+        }
+    }
 	maven { url = 'https://repo.papermc.io/repository/maven-public/' }
 	maven { url = 'https://maven.izzel.io/releases' }
     mavenCentral()
