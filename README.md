@@ -8,7 +8,7 @@ Cardboard is an implementation of the popular Bukkit/Spigot/Paper Modding API fo
 Fabric version chart:
 | Support  | Minecraft        | Git Branch  | Dev Status |
 |----------|------------------|-------------|------------|
-| &#x2705; | Fabric 26.4.1 | ver/26.4.1 | [Release 26.4.4](docs/releases/26.4.4.md) |
+| &#x2705; | Fabric 26.4.1 | ver/26.4.1 | [Release 26.4.1.0](docs/releases/26.4.4.md) |
 | &#x2705; | Fabric 26.4 | ver/26.4 | [Release 26.4.3](docs/releases/26.4.3.md) |
 | &#x2705; | Fabric 26.3 | ver/26.3 | Release 26.3.3 |
 | &#x2705; | Fabric 26.2 | ver/26.2 | Stable 26.2.28 |
