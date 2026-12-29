@@ -96,6 +96,31 @@ class TerrainControlTest(unittest.TestCase):
         self.assertFalse(control.record_worker_errors(StringIO(mixed), StringIO()))
         self.assertFalse(self.classify('26.4.1', full=True, recorded='fabric-full', extra='- lithium unexpected\n'))
 
+    def test_full_fabric_reservation_and_resize_stacks(self):
+        fixture = Path(__file__).with_name('terralith-full-reservation.jfr.txt').read_text()
+        reserve, resize, wrapper, chunk = fixture.split('\n\n')
+
+        def replay(raw):
+            return control.record_worker_errors(StringIO(raw), StringIO())
+
+        for root in (reserve, resize):
+            raw = '\n'.join([root, wrapper, chunk])
+            recorded = replay(raw)
+            self.assertEqual(recorded, 'fabric-full')
+            self.assertTrue(self.classify('26.4.1', full=True, recorded=recorded))
+            self.assertFalse(self.classify('26.4.1', recorded=recorded))
+            self.assertFalse(self.classify('26.4', full=True, recorded=recorded))
+            self.assertFalse(self.classify('26.4.1', 'cardboard', full=True, recorded=recorded))
+            self.assertFalse(self.classify('26.4.1', full=True, recorded=recorded, extra='- cardboard 26.4.4\n'))
+            self.assertFalse(replay(raw.replace('line: 99', 'line: 71', 1)))
+            self.assertFalse(replay(raw.replace('line: 99', 'line: 71')))
+            lines = raw.splitlines(keepends=True)
+            for i, line in enumerate(lines):
+                if line.startswith('    '):
+                    self.assertFalse(replay(''.join(lines[:i] + lines[i + 1:])), line)
+        self.assertFalse(replay('\n'.join([resize, wrapper, chunk]).replace('line: 2568', 'line: 2569')))
+        self.assertEqual(replay('\n'.join([reserve, wrapper, resize, wrapper, chunk])), 'fabric-full')
+
     def test_candidate_never_qualifies_and_only_pinned_controls_are_eligible(self):
         self.assertFalse(self.classify('26.4.1', 'cardboard'))
         self.assertFalse(self.classify('26.4.2'))
