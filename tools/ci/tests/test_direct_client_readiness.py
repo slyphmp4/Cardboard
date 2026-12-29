@@ -1,12 +1,46 @@
-"""Regression tests for the direct-client server-thread readiness barrier."""
+"""Regression tests for client readiness and the login boundaries."""
+import asyncio
+import json
 from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import direct_client as client
+
+
+class LoginBoundaryTests(unittest.IsolatedAsyncioTestCase):
+    async def exchange(self, probe, body):
+        source = asyncio.StreamReader()
+        source.feed_data(client.status.encode_varint(len(body)) + body)
+        source.feed_eof()
+        writer = Mock(drain=AsyncMock(), wait_closed=AsyncMock())
+        with patch.object(asyncio, 'open_connection', return_value=(source, writer)):
+            try:
+                await probe()
+            finally:
+                writer.close.assert_called_once()
+                writer.wait_closed.assert_awaited_once()
+
+    async def test_forwarding_must_be_the_actual_rejection_reason(self):
+        for reason in ['This server requires valid proxy forwarding.', {'text': 'This server requires valid proxy forwarding.'}]:
+            data = json.dumps(reason).encode()
+            await self.exchange(client.verify_proxy_required, b'\0' + client.status.encode_varint(len(data)) + data)
+        with self.assertRaisesRegex(AssertionError, 'Unexpected direct backend response'):
+            await self.exchange(client.verify_proxy_required, b'\0\x05"old"')
+
+    async def test_login_disconnect_cannot_count_as_online_authentication(self):
+        with self.assertRaisesRegex(AssertionError, 'Expected login packet 1'):
+            await self.exchange(client.expect_authentication, b'\0')
+
+    async def test_authentication_must_be_required(self):
+        prefix = b'\x01' + bytes(8) + b'\x06server\x03key'
+        await self.exchange(client.expect_authentication, prefix + b'\x01')
+        for suffix in [b'\0', b'', b'\x01\0']:
+            with self.assertRaisesRegex(AssertionError, 'did not request'):
+                await self.exchange(client.expect_authentication, prefix + suffix)
 
 
 class DirectClientReadinessTests(unittest.TestCase):

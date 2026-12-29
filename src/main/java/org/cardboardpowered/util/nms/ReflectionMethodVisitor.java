@@ -130,6 +130,16 @@ public class ReflectionMethodVisitor extends MethodVisitor {
         	owner = owner.replace("org/bukkit/craftbukkit/" + ReflectionRemapper.NMS_VERSION + "/", "org/bukkit/craftbukkit/");
         }
         
+        // Paper's CraftServer accessor has a covariant return type. Keep the
+        // shared MinecraftServer accessor for integrated servers, and narrow
+        // only calls compiled against the dedicated-server descriptor.
+        if (opcode == Opcodes.INVOKEVIRTUAL && owner.equals("org/bukkit/craftbukkit/CraftServer")
+                && name.equals("getServer") && desc.equals("()Lnet/minecraft/server/dedicated/DedicatedServer;")) {
+            super.visitMethodInsn(opcode, owner, name, "()Lnet/minecraft/server/MinecraftServer;", false);
+            super.visitTypeInsn(Opcodes.CHECKCAST, "net/minecraft/server/dedicated/DedicatedServer");
+            return;
+        }
+
         if (owner.startsWith("net/minecraft") && name.equals("getMinecraftServer")) {
             super.visitMethodInsn( Opcodes.INVOKESTATIC, "org/cardboardpowered/util/nms/ReflectionRemapper", "getNmsServer", desc, false );
             return;

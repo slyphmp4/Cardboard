@@ -66,6 +66,10 @@ try:
         raise AssertionError('Both LAN worlds must verify world note and particle packets')
     if 'INTEGRATED_LAN_GUEST_PASS' not in guest:
         raise AssertionError('Missing guest PASS marker')
+    for world in (1, 2):
+        if (host.count(f'LAN_MAP_PASS guest=false world={world} ') != 1
+                or guest.count(f'LAN_MAP_PASS guest=true world={world} ') != 1):
+            raise AssertionError(f'Both LAN viewers must receive independent map colors in world {world}')
     if 'CONFIGURATION_GUEST_ABORT_PASS ' not in guest or 'CONFIGURATION_CANCELLED_PASS ' not in host:
         raise AssertionError('Disconnecting during a blocking configuration did not cancel its worker')
     dedicated = logs[2].read_text(errors='replace')

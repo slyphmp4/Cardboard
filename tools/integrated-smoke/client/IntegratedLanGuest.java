@@ -77,6 +77,10 @@ final class IntegratedLanGuest implements ClientModInitializer {
             } else if (stage == 2 && Files.exists(exchange.resolve(world == 3 ? "dedicated-verified" : "verified-" + world))) {
                 if (client.player == null || client.level == null) return;
                 if (world == 3) System.out.println("CONFIGURATION_GUEST_RETURN_PASS realTCP=1");
+                else {
+                    int map = Integer.parseInt(Files.readString(exchange.resolve("map-" + world)));
+                    if (!LanMapSmoke.received(client, map, true, world)) return;
+                }
                 client.disconnect(new TitleScreen(), false);
                 Files.writeString(exchange.resolve(world == 3 ? "dedicated-left" : "left-" + world), "PASS");
                 System.out.println("INTEGRATED_LAN_GUEST_WORLD_PASS " + world);

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run a disposable Fabric 26.4 server with ordinary plugins alongside
+# Run a disposable Fabric 26.4.1 server with ordinary plugins alongside
 # NightCore, ExcellentEnchants, and Paper CommandAPI on the same instance.
 set -euo pipefail
 
@@ -64,14 +64,16 @@ download_plugin ProtocolLib \
 # the compiled classes and resolved dependencies.
 ./gradlew compileJava --no-daemon
 
-paper_api=$(find "${GRADLE_USER_HOME:-$HOME/.gradle}/caches/modules-2/files-2.1/io.papermc.paper/paper-api/26.4.build.64-alpha" -name 'paper-api-*.jar' -print -quit)
+paper_version=$(awk -F= '/^[[:space:]]*paper_version=/ { print $2 }' gradle.properties)
+test -n "$paper_version"
+paper_api=$(find "${GRADLE_USER_HOME:-$HOME/.gradle}/caches/modules-2/files-2.1/io.papermc.paper/paper-api/$paper_version" -name "paper-api-$paper_version.jar" -print -quit)
 test -n "$paper_api"
 adventure_api=$(find "${GRADLE_USER_HOME:-$HOME/.gradle}/caches/modules-2/files-2.1/net.kyori" -name '*.jar' -print | paste -sd: -)
 test -n "$adventure_api"
 bungee_chat=$(find "${GRADLE_USER_HOME:-$HOME/.gradle}/caches/modules-2/files-2.1/net.md-5/bungeecord-chat" -name '*.jar' -print -quit)
 test -n "$bungee_chat"
 mkdir -p run/commandapi-probe-classes
-javac -cp "$paper_api:$adventure_api:$bungee_chat:run/plugins/CommandAPI.jar" -d run/commandapi-probe-classes \
+javac -cp "$paper_api:$adventure_api:$bungee_chat:run/plugins/CommandAPI.jar:run/plugins/ProtocolLib.jar" -d run/commandapi-probe-classes \
   tools/ci/commandapi-probe/CommandAPIProbe.java
 cp tools/ci/commandapi-probe/plugin.yml run/commandapi-probe-classes/
 jar cf run/plugins/CardboardCommandAPIProbe.jar -C run/commandapi-probe-classes .
@@ -149,13 +151,16 @@ if [[ "$result" == ready ]]; then
     if ! grep -q 'COMMANDAPI_PROBE_OK:success' "$log"; then
       result=commandapi-execution
     fi
+    if ! grep -q 'PROTOCOLLIB_KEEPALIVE_PASS' "$log"; then
+      result=protocollib-packet-reflection
+    fi
     if grep -Eq '\[[^]]+/ERROR\]|\[[^]]+/SEVERE\]' "$log"; then
       result=error
     fi
   fi
 fi
 
-grep -Ei 'Initialized [0-9]+ plugins|Bukkit plugins|Paper plugins|Loading server plugin|Enabling|Cardboard registry .*enchantment|Loaded [0-9]+ enchantments|Done \(|COMMANDAPI_PROBE_OK|/ERROR\]|/SEVERE\]' "$log" || true
+grep -Ei 'Initialized [0-9]+ plugins|Bukkit plugins|Paper plugins|Loading server plugin|Enabling|Cardboard registry .*enchantment|Loaded [0-9]+ enchantments|Done \(|COMMANDAPI_PROBE_OK|PROTOCOLLIB_KEEPALIVE_PASS|/ERROR\]|/SEVERE\]' "$log" || true
 if [[ "$result" != ready ]]; then
   echo "::error::Common plugins server smoke failed: $result"
   tail -n 300 "$log"

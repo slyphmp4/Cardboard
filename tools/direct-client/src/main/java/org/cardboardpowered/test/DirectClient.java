@@ -21,10 +21,13 @@ public final class DirectClient implements ClientModInitializer {
     private static final String ADDRESS = "127.0.0.1:25589";
     private final String profile = System.getProperty("cardboard.connectionProfile");
     private final boolean fixture = "fixture".equals(profile);
-    private final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(180);
     private final String stack = System.getProperty("cardboard.releaseStack", "");
     private final boolean release = !stack.isEmpty();
     private final boolean initial = "initial".equals(System.getProperty("cardboard.releasePhase"));
+    private final boolean walking = initial && "travel".equals(stack);
+    private final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(walking ? 1380 : 180);
+    private long walkStart;
+    private double startZ;
     private final String expected = fixture ? "ready" : release ? "cbverify" : "help";
     private boolean expectRejection = initial && "velocity".equals(stack);
     private long nextTreeReport;
@@ -32,12 +35,14 @@ public final class DirectClient implements ClientModInitializer {
     private int stage;
     private long next;
     private CompletableFuture<Suggestions> completion;
+    private PlayMessageClient messages;
 
     @Override public void onInitializeClient() {
         var loader = FabricLoader.getInstance();
         if (loader.isModLoaded("cardboard") || loader.isModLoaded("cardboard_port263_fixture") != fixture) {
             throw new IllegalStateException("Client mod set differs from " + profile);
         }
+        if (fixture && !release) messages = new PlayMessageClient();
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
     }
 
@@ -84,13 +89,63 @@ public final class DirectClient implements ClientModInitializer {
             if (client.getSingleplayerServer() != null) throw new AssertionError("Expected a TCP connection");
             var connection = client.player.connection;
             var context = connection.getSuggestionsProvider();
+            if (stage == 1 && "travel".equals(stack)) {
+                if (client.gui.screen() != null || client.gui.overlay() != null) return;
+                if (walkStart == 0) {
+                    walkStart = now;
+                    startZ = client.player.getZ();
+                    System.out.println("DIRECT_JOIN " + profile + " round=" + round + " z=" + startZ);
+                }
+                long seconds = TimeUnit.NANOSECONDS.toSeconds(now - walkStart);
+                if (walking) {
+                    // Use normal movement input and let the client send its own packets.
+                    client.player.setYRot(0);
+                    client.options.keyUp.setDown(seconds < 600);
+                    double distance = client.player.getZ() - startZ;
+                    if (seconds >= 30 && distance < 2 * seconds) {
+                        throw new AssertionError("Guest stopped moving after " + seconds + "s at " + distance);
+                    }
+                    if (seconds < 600) return;
+                    System.out.println("TRAVEL_CLIENT_PASS seconds=" + seconds + " blocks=" + distance);
+                } else if (seconds < 5) return;
+                walkStart = 0;
+                stage = 3;
+                return;
+            }
+            if (stage == 1 && stack.startsWith("observe-")) {
+                int center = (round == 1 ? 128 : 256) * 16 + 8;
+                if (Math.abs(client.player.getX() - center) > 2 || Math.abs(client.player.getZ() - center) > 2) return;
+                System.out.println("DIRECT_JOIN " + profile + " round=" + round + " site=" + center);
+                stage = 12;
+                next = now + TimeUnit.SECONDS.toNanos(25);
+                return;
+            }
+            if (stage == 12) {
+                if (stack.equals("observe-cardboard")) {
+                    int id = Integer.parseInt(System.getProperty("cardboard.releasePhase"));
+                    var map = client.level.getMapData(new net.minecraft.world.level.saveddata.maps.MapId(id));
+                    if (map == null || map.colors[21 + 17 * 128] != 37 || map.colors[11 + 12 * 128] != 68)
+                        throw new AssertionError("Client lost the migrated map or the Bukkit renderer pixel");
+                    System.out.println("MIGRATED_MAP_CLIENT_PASS id=" + id + " round=" + round);
+                }
+                stage = 3;
+            }
             if (stage == 1) {
+                if (messages != null && !messages.exchange(round)) return;
                 var root = connection.commandSuggestions().parse("", context).parseResults().getContext().getRootNode();
                 if (now >= nextTreeReport) {
                     System.out.println("DIRECT_TREE " + root.getChildren().stream().map(node -> node.getName()).sorted().toList());
                     nextTreeReport = now + TimeUnit.SECONDS.toNanos(10);
                 }
                 if (root.getChild(fixture ? "cbjoinprobe" : expected) == null) return;
+                if ("clover".equals(stack)) {
+                    var info = connection.getPlayerInfo(client.player.getUUID());
+                    var team = client.level.getScoreboard().getPlayersTeam("DirectGuest");
+                    if (info == null || team == null) return;
+                    if (!"DirectGuest".equals(info.getProfile().name()) || !team.getPlayers().contains("DirectGuest"))
+                        throw new AssertionError("Wrong TAB profile or scoreboard team");
+                    System.out.println("STACK_TAB_CLIENT_PASS round=" + round + " team=" + team.getName());
+                }
                 if (root.getChild("op") != null || root.getChild("stop") != null || root.getChild("port263audit") != null
                         || root.getChild("cbpermprobe") != null)
                     throw new AssertionError("Operator command exposed to guest");

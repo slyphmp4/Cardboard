@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Production-JAR 26.4 regression gate, including a real independent Fabric mod.
+"""Production-JAR 26.4.1 regression gate, including a real independent Fabric mod.
 
 Run after building Cardboard, tools/port263-fixture and the compat/torture plugins.
 The workload driver is the existing Linux STATUS/heap harness, not player bots.
@@ -23,6 +23,7 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
 LOCK = json.loads((Path(__file__).with_name('port263-mods.lock.json')).read_text())
+CONSOLE_PROBLEM = re.compile(r'\[(?:[^\]]*/)?(?:ERROR|SEVERE|FATAL)\]|Mixin apply failed|Exception')
 OPTIONAL_COMPAT_WARNING_RE = re.compile(
     r'^\[\d{2}:\d{2}:\d{2}\] \[main/WARN\]: Error loading class: '
     r'(?P<target>ca/spottedleaf/starlight/common/(?:integration/v0/ChunkSystemHooks|thread/SchedulingUtil)) '
@@ -32,7 +33,7 @@ OPTIONAL_COMPAT_WARNING_RE = re.compile(
 def download(url, target, algorithm=None, digest=None):
     target = Path(target)
     if not target.exists():
-        request = urllib.request.Request(url, headers={'User-Agent': 'Cardboard-26.4-compatibility-CI/1.0'})
+        request = urllib.request.Request(url, headers={'User-Agent': 'Cardboard-compatibility-CI/1.0'})
         # A transient CDN or artifact-service failure must not abort the suite
         # on the first attempt. Never retry a checksum mismatch or a permanent HTTP error.
         for attempt in range(5):
@@ -168,7 +169,7 @@ def verify_console_log(path, stack='stock'):
     lines = path.read_text(encoding='utf-8', errors='replace').splitlines()
     errors, expected = [], []
     for line in lines:
-        if not re.search(r'\[(?:[^\]]*/)?(?:ERROR|SEVERE|FATAL)\]|Mixin apply failed|Exception', line):
+        if not CONSOLE_PROBLEM.search(line):
             continue
         # The checksum-pinned C2ME JAR probes these two absent optional targets.
         # Match the complete WARN line, never an ERROR or another missing class.
@@ -217,6 +218,35 @@ def prepare(directory, stack):
     return Rcon(25590, password)
 
 
+def startup_threads(directory, phase, process):
+    """Keep two JVM snapshots when a worker fails or startup stalls."""
+    if phase == 'generation' and process.poll() is None:
+        # A hung JVM may require SIGKILL before the normal dump-on-exit hook runs.
+        try:
+            subprocess.run(['jcmd', str(process.pid), 'JFR.dump', 'name=Generation',
+                            'filename=' + str((directory / 'failure.jfr').resolve())],
+                           capture_output=True, timeout=10, check=True)
+        except (OSError, subprocess.SubprocessError) as error:
+            print(f'Could not capture generation recording: {error}', flush=True)
+    for index in (1, 2):
+        if process.poll() is not None:
+            break
+        path = directory / f'threads-{phase}-{index}.log'
+        try:
+            with path.open('w') as stream:
+                subprocess.run(['jcmd', str(process.pid), 'Thread.print', '-l'], stdout=stream,
+                               stderr=subprocess.STDOUT, timeout=10, check=True)
+        except (OSError, subprocess.SubprocessError) as error:
+            print(f'Could not capture {path.name}: {error}', flush=True)
+            break
+        if index == 1:
+            time.sleep(2)
+
+
+class ChunkGenerationFailure(RuntimeError):
+    """The live server logged a failed chunk step before completing startup."""
+
+
 def start(directory, phase, java, launcher='fabric-server-launch.jar', *, jvm_args=()):
     output = (directory / f'console-{phase}.log').open('w', encoding='utf-8')
     process = subprocess.Popen([java, '-Xms512m', '-Xmx2G', '-XX:NativeMemoryTracking=summary',
@@ -229,6 +259,9 @@ def start(directory, phase, java, launcher='fabric-server-launch.jar', *, jvm_ar
         if process.poll() is not None:
             raise RuntimeError(f'Server exited during startup: {process.returncode}')
         text = (directory / f'console-{phase}.log').read_text(encoding='utf-8', errors='replace')
+        # A failed worldgen worker can leave the server waiting for spawn forever.
+        if 'net.minecraft.ReportedException: Exception generating new chunk' in text:
+            raise ChunkGenerationFailure(f'Chunk generation failed during {phase} in {directory.name}')
         return 'RCON running on' in text and 'Done (' in text
     try:
         wait_until(ready, 240, 'Server startup timed out')
@@ -236,6 +269,8 @@ def start(directory, phase, java, launcher='fabric-server-launch.jar', *, jvm_ar
     except BaseException:
         # Startup failed. 26.4 rejects console commands before readiness.
         try:
+            if process.poll() is None:
+                startup_threads(directory, phase, process)
             if process.poll() is None:
                 process.terminate()
                 try:

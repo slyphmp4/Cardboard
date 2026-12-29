@@ -33,6 +33,64 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
     private int deniedAttempts;
     private int permittedCalls;
 
+    private final java.util.Set<java.util.UUID> naturalEvents = new java.util.HashSet<>();
+    private boolean cancelledNatural = true;
+
+    @org.bukkit.event.EventHandler
+    public void trackNaturalEvent(org.bukkit.event.entity.CreatureSpawnEvent event) {
+        if (event.getSpawnReason() != org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.NATURAL
+                || !Files.exists(java.nio.file.Path.of("observe-spawns"))) return;
+        var id = event.getEntity().getUniqueId();
+        require(Bukkit.isPrimaryThread() && event.getEntity().getEntitySpawnReason() == event.getSpawnReason(),
+                "Natural spawn on wrong thread or with inconsistent spawn reason " + id);
+        require(naturalEvents.add(id), "Duplicate natural event " + id);
+        getLogger().info("NATURAL_BUKKIT id=" + id);
+        if (!cancelledNatural && event.getEntity().getSpawnCategory() == org.bukkit.entity.SpawnCategory.MONSTER
+                && !(event.getEntity() instanceof org.bukkit.entity.Slime)) {
+            cancelledNatural = true;
+            event.setCancelled(true);
+            getLogger().info("NATURAL_CANCELLED id=" + id);
+            Bukkit.getScheduler().runTask(this, () -> {
+                require(!event.getEntity().isValid() && Bukkit.getEntity(id) == null, "Cancelled mob survived " + id);
+                getLogger().info("NATURAL_ABSENT id=" + id);
+            });
+        }
+    }
+
+    @org.bukkit.event.EventHandler
+    public void sendMigratedMap(org.bukkit.event.player.PlayerJoinEvent event) throws java.io.IOException {
+        if (!Files.exists(java.nio.file.Path.of("observe-spawns"))) return;
+        cancelledNatural = false;
+        if (Files.exists(java.nio.file.Path.of("limited-spawns"))) {
+            var world = event.getPlayer().getWorld();
+            var monsters = org.bukkit.entity.SpawnCategory.MONSTER;
+            world.setSpawnLimit(monsters, 0);
+            getLogger().info("SPAWN_CLOSED");
+            Bukkit.getScheduler().runTaskLater(this, () -> {
+                world.setSpawnLimit(monsters, 48);
+                world.setTicksPerSpawns(monsters, 3);
+                getLogger().info("SPAWN_REOPENED");
+            }, 100L);
+        }
+        int id = Integer.parseInt(Files.readString(java.nio.file.Path.of("migration-map-id.txt")));
+        var player = event.getPlayer();
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            var map = Bukkit.getMap(id);
+            var custom = new org.bukkit.map.MapRenderer(true) {
+                @Override public void render(org.bukkit.map.MapView view, org.bukkit.map.MapCanvas canvas,
+                                             org.bukkit.entity.Player viewer) {
+                    if (player.equals(viewer)) canvas.setPixel(11, 12, (byte) 68);
+                }
+            };
+            map.addRenderer(custom);
+            try {
+                player.sendMap(map);
+            } finally {
+                require(map.removeRenderer(custom), "Custom renderer was lost");
+            }
+        }, 40L);
+    }
+
     @org.bukkit.event.EventHandler
     public void observeGuestKick(org.bukkit.event.player.PlayerKickEvent event) {
         if (!event.getPlayer().getName().equals("DirectGuest")) return;
@@ -62,6 +120,7 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
     @Override
     public void onEnable() {
         Bukkit.getPluginManager().registerEvents(this, this);
+        if (Boolean.getBoolean("cardboard.testMessaging")) new PlayMessageProbe(this);
         ServerRestartFixture.started();
     }
 
@@ -117,6 +176,16 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
             var key = new NamespacedKey("cardboard_port263_fixture", "probe");
             require(Registry.ENTITY_TYPE.get(key) != null && Registry.BLOCK.get(key) != null, "Missing mod registrations");
             var player = (org.bukkit.entity.Player) sender;
+            var sentMods = player.getModList().mods();
+            var connectionMods = player.getConnection().getModList();
+            require(sentMods.size() == connectionMods.mods().size(), "Player and connection mod counts differ");
+            for (var mod : sentMods) {
+                var other = connectionMods.mod(mod.key());
+                require(other != null && other.properties().size() == mod.properties().size(), "Missing client mod");
+                for (var property : mod.properties()) {
+                    require(property.value().equals(other.property(property.key()).value()), "Mod property changed");
+                }
+            }
             int round = Integer.parseInt(args[1]);
             require(grant == null && !player.hasPermission("port263audit.switched")
                     && deniedAttempts == round && permittedCalls == round - 1, "Wrong command permissions or attempt count");
@@ -153,6 +222,24 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
             boolean verify = upgrade || args[0].equals("verify-persist");
             Bukkit.getScheduler().runTask(this, () -> atLoadedSpawn(() -> {
                 check(verify ? "persisted-mod-content" : "prepare-persisted-mod-content", () -> persistence(verify, upgrade));
+                if (Files.exists(java.nio.file.Path.of("check-patch"))) check("migrated-map-view", () -> {
+                    int id = Integer.parseInt(Files.readString(java.nio.file.Path.of("migration-map-id.txt")));
+                    var map = Bukkit.getMap(id);
+                    require(map != null && map.getId() == id && map == Bukkit.getMap(id)
+                            && map.getCenterX() == 0 && map.getCenterZ() == 0 && !map.isLocked()
+                            && map.getScale() == org.bukkit.map.MapView.Scale.CLOSEST,
+                            "Deserialized MapView changed");
+                    var renderer = new org.bukkit.map.MapRenderer() {
+                        int starts;
+                        @Override public void initialize(org.bukkit.map.MapView view) { if (view == map) starts++; }
+                        @Override public void render(org.bukkit.map.MapView view, org.bukkit.map.MapCanvas canvas,
+                                org.bukkit.entity.Player player) { }
+                    };
+                    map.addRenderer(renderer);
+                    map.addRenderer(renderer);
+                    require(renderer.starts == 1 && map.removeRenderer(renderer) && !map.removeRenderer(renderer),
+                            "Duplicate renderer lifecycle");
+                });
                 if (upgrade) check("fresh-chunk-after-upgrade", () -> verifyNewTerrain(Bukkit.getWorlds().getFirst()));
                 check(verify ? "persisted-template-content" : "prepare-persisted-template-content", () -> StructureTemplateProbes.persistence(Bukkit.getWorlds().getFirst(), verify));
                 check(verify ? "persisted-raid-pdc" : "prepare-persisted-raid-pdc", () -> RaidPdcProbes.persistence(Bukkit.getWorlds().getFirst(), verify));
@@ -318,6 +405,35 @@ public final class Port263AuditPlugin extends JavaPlugin implements org.bukkit.e
     }
 
     private void verifyLoaded(World world) {
+        check("paper-position-flags", () -> {
+            var start = world.getSpawnLocation().add(2.5, 6, 2.5);
+            var stand = world.spawn(start, org.bukkit.entity.ArmorStand.class);
+            var requested = start.clone().add(0.5, 1, -0.5);
+            var redirected = start.clone().add(1, 2, 1);
+            class Redirect implements org.bukkit.event.Listener {
+                int calls;
+                @org.bukkit.event.EventHandler public void move(org.bukkit.event.entity.EntityTeleportEvent event) {
+                    if (!event.getEntity().getUniqueId().equals(stand.getUniqueId())) return;
+                    calls++;
+                    require(event.getTo().distanceSquared(requested) < 1e-10, "Relative event destination");
+                    event.setTo(redirected);
+                }
+            }
+            var listener = new Redirect();
+            Bukkit.getPluginManager().registerEvents(listener, this);
+            try {
+                require(stand.teleport(requested, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.PLUGIN,
+                        io.papermc.paper.entity.TeleportFlag.Relative.POSITION_X,
+                        io.papermc.paper.entity.TeleportFlag.Relative.POSITION_Z), "Relative teleport failed");
+                require(listener.calls == 1 && stand.getLocation().distanceSquared(redirected) < 1e-10,
+                        "Wrong final position after Bukkit redirection");
+            } finally {
+                org.bukkit.event.HandlerList.unregisterAll(listener);
+                stand.remove();
+            }
+        });
+        check("server-payload-codecs", () -> Class.forName("org.cardboardpowered.test.PayloadProbe")
+                .getMethod("verify").invoke(null));
         check("absent-chunk-query", () -> {
             require(!world.isChunkGenerated(1_000_001, 1_000_001), "Absent chunk reported generated");
             require(!world.loadChunk(1_000_001, 1_000_001, false), "Missing chunk loaded without generation");

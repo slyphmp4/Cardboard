@@ -28,6 +28,8 @@ public interface ServerGamePacketListenerImplBridge {
 
     boolean cardboard$isWaitingForConfiguration();
 
+    Set<String> cardboard$pluginChannels();
+
 	Connection cb_get_connection();
 
 	void cardboard$internalTeleport(Location dest);

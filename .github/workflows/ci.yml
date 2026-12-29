@@ -3,10 +3,10 @@ name: Cardboard CI
 on:
   pull_request:
     branches:
-      - ver/26.4
+      - ver/26.4.1
   push:
     branches:
-      - ver/26.4
+      - ver/26.4.1
   workflow_dispatch:
 
 permissions:
@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   paper-ray-reference:
-    name: Paper 26.4 public API reference
+    name: Paper 26.4.1 public API reference
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -49,7 +49,7 @@ jobs:
     name: Production JAR + custom mod (${{ matrix.stack }})
     needs: cardboard
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 95
     strategy:
       fail-fast: false
       matrix:
@@ -83,7 +83,7 @@ jobs:
       - name: Check RCON framing
         run: python3 -m unittest discover -s tools/ci/tests -v
       - name: Verify APIs, mod content, workload and saved world restart
-        run: python3 tools/ci/port263_hardening.py --stack ${{ matrix.stack }} --directory build/hardening-server --duration 1800
+        run: python3 tools/ci/port263_hardening.py --stack ${{ matrix.stack }} --directory build/hardening-server --duration 3600
       - name: Upload hardening diagnostics
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
@@ -101,10 +101,10 @@ jobs:
           if-no-files-found: ignore
 
   world-upgrade:
-    name: Modded world upgrade 26.3 to 26.4 and rollback
+    name: Modded world upgrades from 26.3 and 26.4 with rollback
     needs: cardboard
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -120,7 +120,7 @@ jobs:
           artifact-ids: ${{ needs.cardboard.outputs.jar_id }}
           merge-multiple: true
           path: build/libs
-      - name: Verify binary and build 26.4 fixtures
+      - name: Verify binary and build 26.4.1 fixtures
         env:
           EXPECTED_SHA: ${{ needs.cardboard.outputs.jar_sha }}
         run: |
@@ -130,15 +130,30 @@ jobs:
           ./gradlew -p tools/port263-fixture build --no-daemon --max-workers=2
           ./gradlew -p tools/compatibility/plugin build --no-daemon --max-workers=2
           ./gradlew -p tools/torture/plugin build --no-daemon --max-workers=2
+      - name: Build pinned Minecraft 26.4 control
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: previous
+          ref: 4e40fd48931e12a1f0c49d592635f71b18cde581
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Build 26.4.3 before adding the old checkout
+        working-directory: previous
+        run: |
+          ./gradlew build --no-daemon --max-workers=2
+          echo 'd4abeadea26874406c294ef76820ee1c35dc710565e70b3794bbc7e479c0b85e  build/libs/Cardboard-26.4.3.jar' | sha256sum --check
+          for fixture in tools/port263-fixture tools/compatibility/plugin tools/torture/plugin; do
+            ./gradlew -p "$fixture" build --no-daemon --max-workers=2
+          done
       - name: Check out pinned 26.3 release separately
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          path: baseline
+          path: previous/baseline
           ref: 944000d2a13f1decccb55817484567f9d0dcc230
           persist-credentials: false
           fetch-depth: 0
       - name: Build 26.3 release and fixtures
-        working-directory: baseline
+        working-directory: previous/baseline
         run: |
           cat > "$RUNNER_TEMP/central.gradle" <<'EOF'
           def central = 'https://maven-central.storage-download.googleapis.com/maven2/'
@@ -155,17 +170,41 @@ jobs:
           for fixture in tools/port263-fixture tools/compatibility/plugin tools/torture/plugin; do
             ./gradlew --init-script "$RUNNER_TEMP/central.gradle" -p "$fixture" build --no-daemon --max-workers=2
           done
-      - name: Upgrade on a copy and verify rollback on another copy
+      - name: Retain the original 26.3 to 26.4 control
+        working-directory: previous
         run: python3 tools/ci/world_upgrade.py
+      - name: Upgrade independent 26.3 and 26.4 snapshots to the patch and verify rollback
+        id: migrate
+        run: python3 tools/ci/world_upgrade.py
+      - name: Observe old and new areas with the same guest on Fabric and Cardboard
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "true"
+          ALSOFT_DRIVERS: "null"
+        run: |
+          bash tools/ci/install_client_graphics.sh
+          python3 tools/ci/observe_patch.py
+      - name: Compare both games with and without Cardboard on the same CPU
+        if: ${{ !cancelled() && steps.migrate.outcome == 'success' }}
+        run: python3 tools/ci/compare_patch.py
       - name: Upload migration diagnostics
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: world-upgrade-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: |
-            build/world-upgrade/report.json
-            build/world-upgrade/*/console-*.log
-            build/world-upgrade/*/probe-*.json
+            build/world-upgrade/*/*/crash-reports/*.txt
+            build/world-upgrade/*/observe-*/client.log
+            build/patch-performance/comparison.json
+            build/patch-performance/*/native.json
+            build/patch-performance/*/loaded.json
+            build/patch-performance/*/*.log
+            previous/build/world-upgrade/report.json
+            previous/build/world-upgrade/*/console-*.log
+            previous/build/world-upgrade/*/probe-*.json
+            build/world-upgrade/*/report.json
+            build/world-upgrade/*/*/console-*.log
+            build/world-upgrade/*/*/probe-*.json
+            build/world-upgrade/*/*/*heightmaps.txt
           if-no-files-found: ignore
 
   server-operations:
@@ -214,7 +253,7 @@ jobs:
           if-no-files-found: ignore
 
   port263-runtime:
-    name: Minecraft 26.4 API runtime smoke
+    name: Minecraft 26.4.1 API runtime smoke
     needs: cardboard
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -265,7 +304,7 @@ jobs:
         with:
           cache-provider: basic
       - name: Install software graphics and Xvfb
-        run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers libvulkan1 libflite1 xcursor-themes
+        run: bash tools/ci/install_client_graphics.sh
       - name: Fetch tested Cardboard binary
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -294,10 +333,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        stack: [clover, clover-graves-2.2, carpet, velocity]
+        stack: [clover, clover-graves-2.2, carpet, velocity, hybrid, hybrid-c2me, hybrid-control, terrain-stress, worldedit, travel]
     needs: cardboard
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: ${{ matrix.stack == 'travel' && 90 || (matrix.stack == 'terrain-stress' || matrix.stack == 'hybrid-control') && 35 || 20 }}
     permissions:
       contents: read
       actions: read
@@ -320,7 +359,7 @@ jobs:
         with:
           cache-provider: basic
       - name: Install software graphics and Xvfb
-        run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers libvulkan1 libflite1 xcursor-themes
+        run: bash tools/ci/install_client_graphics.sh
       - name: Fetch tested Cardboard binary
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -329,7 +368,7 @@ jobs:
           path: build/libs
       - name: Build the independent client and fixture
         run: |
-          ./gradlew -p tools/port263-fixture releaseProbeJar --no-daemon --max-workers=2
+          ./gradlew -p tools/port263-fixture releaseProbeJar patchControlJar --no-daemon --max-workers=2
           ./gradlew -p tools/direct-client classes --no-daemon --max-workers=2
       - name: Verify guest state across reconnects and a restart
         env:
@@ -340,7 +379,9 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: integrations-${{ matrix.stack }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
-          path: build/release-stack/*/*.log
+          path: |
+            build/release-stack/*/*.log
+            build/release-stack/*/crash-reports/**
           if-no-files-found: ignore
           retention-days: 7
 
@@ -368,7 +409,7 @@ jobs:
         with:
           cache-provider: basic
       - name: Install software graphics and Xvfb
-        run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers libvulkan1 libflite1 xcursor-themes
+        run: bash tools/ci/install_client_graphics.sh
       - name: Open two worlds, verify owner login and close both
         shell: bash
         run: |
@@ -377,6 +418,8 @@ jobs:
           grep -q '^.*INTEGRATED_SMOKE_PASS$' integrated-client-smoke.log
           test -f run-integrated-smoke/integrated-smoke.success
           test "$(grep -c 'SERVER_ALIAS_CLIENT_PASS' integrated-client-smoke.log)" -eq 2
+          test "$(grep -c 'PLUGIN_CLASSPATH_PASS IntegratedBootstrap$' integrated-client-smoke.log)" -eq 2
+          test "$(grep -c 'PLUGIN_CLASSPATH_PASS IntegratedSmokePlugin$' integrated-client-smoke.log)" -eq 2
           test "$(grep -c 'BRIGADIER_CLIENT_PASS ' integrated-client-smoke.log)" -eq 2
           test "$(grep -c 'CLICK_DIALOG_CLIENT_PACKETS_PASS ' integrated-client-smoke.log)" -eq 2
           test "$(grep -c 'DIALOG_CLIENT_UI_PASS ' integrated-client-smoke.log)" -eq 2
@@ -422,7 +465,7 @@ jobs:
         with:
           cache-provider: basic
       - name: Install software graphics and Xvfb
-        run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers libvulkan1 libflite1 xcursor-themes
+        run: bash tools/ci/install_client_graphics.sh
       - name: Prepare two clients and real LuckPerms
         run: ./gradlew -PintegratedSmoke -PlanSmoke prepareIntegratedLanSmoke --no-daemon --max-workers=2 --stacktrace
       - name: Join both LAN worlds, then verify LuckPerms on its dedicated server
@@ -472,16 +515,29 @@ jobs:
         uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
         with:
           cache-provider: basic
-          cache-read-only: ${{ github.ref != 'refs/heads/ver/26.4' }}
+          cache-read-only: ${{ github.ref != 'refs/heads/ver/26.4.1' }}
 
       - name: Build and test Cardboard
         run: ./gradlew clean build --no-daemon --max-workers=3 -PportDiagnostics
 
       - name: Verify access widener and required Minecraft mixin descriptors
         run: |
-          mc="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/fabric-loom/26.4/minecraft-merged.jar"
+          game=$(python3 -c 'from tools.ci.port263_hardening import LOCK; print(LOCK["minecraft"])')
+          mc="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/fabric-loom/$game/minecraft-merged.jar"
           java tools/ci/CheckAccessWidener.java "$mc"
           java tools/ci/CheckMixinTargets.java "$mc"
+
+      - name: Verify the Minecraft, Fabric, Paper and nested iCommon artifacts
+        run: python3 tools/ci/verify_port.py
+      - name: Save port evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: port-evidence-${{ github.sha }}-attempt-${{ github.run_attempt }}
+          path: |
+            build/reports/port/
+            build/test-results/test/TEST-*.xml
+          if-no-files-found: warn
 
       - name: Report test failures
         if: failure()
@@ -601,7 +657,7 @@ jobs:
           launch_deadline=$((SECONDS + 420))
           startup_deadline=0
           while :; do
-            if (( startup_deadline == 0 )) && grep -Fq 'Loading Minecraft 26.4' "$log"; then
+            if (( startup_deadline == 0 )) && grep -Eq 'Loading Minecraft 26[.]4[.]1([[:space:]]|$)' "$log"; then
               startup_deadline=$((SECONDS + 240))
               result=server-startup-timeout
               echo 'Minecraft JVM started; beginning the 240-second startup budget'
@@ -612,7 +668,7 @@ jobs:
               result=fail
               break
             fi
-            if grep -q 'Done (' "$log" && grep -Eq 'Cardboard registry .*enchantment.* registered [1-9][0-9]* entries during compose' "$log" && grep -q 'Enabling ExcellentEnchants' "$log" && grep -q 'CardboardTorture ready' "$log"; then
+            if (( startup_deadline != 0 )) && grep -q 'Done (' "$log" && grep -Eq 'Cardboard registry .*enchantment.* registered [1-9][0-9]* entries during compose' "$log" && grep -q 'Enabling ExcellentEnchants' "$log" && grep -q 'CardboardTorture ready' "$log"; then
               result=pass
               break
             fi
@@ -735,7 +791,7 @@ jobs:
         uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
         with:
           cache-provider: basic
-          cache-read-only: ${{ github.ref != 'refs/heads/ver/26.4' }}
+          cache-read-only: ${{ github.ref != 'refs/heads/ver/26.4.1' }}
 
       - name: Test reproducibility verifier
         run: >-
@@ -785,7 +841,7 @@ jobs:
         uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
         with:
           cache-provider: basic
-          cache-read-only: ${{ github.ref != 'refs/heads/ver/26.4' }}
+          cache-read-only: ${{ github.ref != 'refs/heads/ver/26.4.1' }}
 
       - name: Build and test torture plugin
         run: ./gradlew -p tools/torture/plugin clean build --no-daemon --stacktrace

@@ -122,17 +122,25 @@ final class BrigadierClientSmoke {
         for (var method : ArgumentTypes.class.getDeclaredMethods()) {
             if (!Modifier.isPublic(method.getModifiers()) || !Modifier.isStatic(method.getModifiers()) || method.getReturnType() != ArgumentType.class) continue;
             String name = method.getName().toLowerCase(java.util.Locale.ROOT) + "_" + method.getParameterCount();
+            if (method.getName().equals("pattern")) name += method.getParameterTypes()[0] == String.class ? "_string" : "_compiled";
             var group = factories.getChild(name);
             require(group != null && group.getChild("value") instanceof ArgumentCommandNode<?, ?>, "Argument factory is absent from client: " + name);
             var type = net.minecraft.commands.arguments.SerializableArgument.unwrapOrThrow(
                     ((ArgumentCommandNode<?, ?>) group.getChild("value")).getType());
             String expected = nativeClass(method.getName());
             require(type.getClass().getName().equals(expected), "Client type for " + name + " is " + type.getClass().getName() + ", expected " + expected);
+            if (type instanceof net.minecraft.commands.arguments.PatternStringArgument pattern) {
+                require(pattern.parse(new StringReader("paper")).equals("paper"), "Pattern lost valid input");
+                syntax(() -> pattern.parse(new StringReader("123")));
+                String message = pattern.errorMessage().map(c -> c.getString()).orElse("");
+                require(message.equals(method.getParameterCount() == 2 ? "Expected lowercase letters" : ""),
+                        "Pattern error component changed on the wire");
+            }
             if (method.getName().equals("time") && method.getParameterCount() == 1) syntax(() -> type.parse(new StringReader("2"), context));
             if (method.getName().equals("player")) syntax(() -> type.parse(new StringReader("@e[limit=1]"), context));
             count++;
         }
-        require(count >= 37 && factories.getChildren().size() == count, "Client argument factory count differs from API");
+        require(count >= 44 && factories.getChildren().size() == count, "Client argument factory count differs from API");
         require(net.minecraft.commands.arguments.SerializableArgument.unwrapOrThrow(((ArgumentCommandNode<?, ?>) root.getChild("converted").getChild("value")).getType()).getClass().getSimpleName().equals("UuidArgument"), "Converted UUID was sent as a string");
         require(net.minecraft.commands.arguments.SerializableArgument.unwrapOrThrow(((ArgumentCommandNode<?, ?>) root.getChild("message").getChild("value")).getType()).getClass().getSimpleName().equals("MessageArgument"), "Message signing metadata was lost");
         return count;
@@ -170,6 +178,7 @@ final class BrigadierClientSmoke {
             case "objectiveCriteria" -> "ObjectiveCriteriaArgument";
             case "entityAnchor" -> "EntityAnchorArgument";
             case "time" -> "TimeArgument";
+            case "pattern" -> "PatternStringArgument";
             case "templateMirror" -> "TemplateMirrorArgument";
             case "templateRotation" -> "TemplateRotationArgument";
             case "resourceKey" -> "ResourceArgument";

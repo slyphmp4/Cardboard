@@ -68,6 +68,9 @@ public final class BrigadierArgumentProbes {
                         || method.getReturnType() != ArgumentType.class) continue;
                 count++;
                 Object[] arguments = Arrays.stream(method.getParameterTypes()).map(type -> {
+                    if (type == String.class) return (Object) "[a-z]+";
+                    if (type == java.util.regex.Pattern.class) return (Object) java.util.regex.Pattern.compile("[a-z]+");
+                    if (type == Component.class) return (Object) Component.text("Expected lowercase letters");
                     if (type == boolean.class) return (Object) true;
                     if (type == int.class) return (Object) 3;
                     if (type == RegistryKey.class) return (Object) RegistryKey.ITEM;
@@ -81,9 +84,12 @@ public final class BrigadierArgumentProbes {
                     failures.add(method.getName() + ": " + cause);
                 }
             }
-            require(count >= 37 && failures.isEmpty(), "Factories=" + count + ", failures=" + failures);
+            require(count >= 44 && failures.isEmpty(), "Factories=" + count + ", failures=" + failures);
         });
         check.accept("brigadier-values-ranges-and-validation", () -> {
+            require(parse(ArgumentTypes.pattern("[a-z]+"), "paper").equals("paper"), "Pattern lost input");
+            syntax(() -> parse(ArgumentTypes.pattern(java.util.regex.Pattern.compile("[a-z]+"),
+                    Component.text("Expected letters")), "123"));
             require(parse(ArgumentTypes.namespacedKey(), "stone").equals(NamespacedKey.minecraft("stone")), "Default namespace lost");
             require(parse(ArgumentTypes.key(), "example:entry").asString().equals("example:entry"), "Adventure key conversion failed");
             UUID id = UUID.fromString("00112233-4455-6677-8899-aabbccddeeff");

@@ -32,8 +32,8 @@ public final class Port263Probe extends JavaPlugin {
 
     private void verify() {
         try {
-            require(Bukkit.getMinecraftVersion().equals("26.4"), "Wrong Minecraft version");
-            require(Bukkit.getBukkitVersion().startsWith("26.4"), "Wrong API version");
+            require(Bukkit.getMinecraftVersion().equals("26.4.1"), "Wrong Minecraft version");
+            require(Bukkit.getBukkitVersion().equals("26.4.1"), "Wrong API version");
             verifyModernBlockStates();
             World world = Bukkit.getWorlds().getFirst();
             var location = world.getSpawnLocation().add(0, 3, 0);

@@ -105,6 +105,9 @@ final class BrigadierSmokeCommands {
         for (var method : ArgumentTypes.class.getDeclaredMethods()) {
             if (!Modifier.isPublic(method.getModifiers()) || !Modifier.isStatic(method.getModifiers()) || method.getReturnType() != ArgumentType.class) continue;
             Object[] parameters = Arrays.stream(method.getParameterTypes()).map(type -> {
+                if (type == String.class) return (Object) "[a-z]+";
+                if (type == java.util.regex.Pattern.class) return (Object) java.util.regex.Pattern.compile("[a-z]+");
+                if (type == Component.class) return (Object) Component.text("Expected lowercase letters");
                 if (type == boolean.class) return (Object) true;
                 if (type == int.class) return (Object) 3;
                 if (type == RegistryKey.class) return (Object) RegistryKey.ITEM;
@@ -112,12 +115,14 @@ final class BrigadierSmokeCommands {
             }).toArray();
             try {
                 ArgumentType<?> argument = (ArgumentType<?>) method.invoke(null, parameters);
-                factoryRoot.then(Commands.literal(method.getName().toLowerCase(Locale.ROOT) + "_" + method.getParameterCount())
+                String name = method.getName().toLowerCase(Locale.ROOT) + "_" + method.getParameterCount();
+                if (method.getName().equals("pattern")) name += method.getParameterTypes()[0] == String.class ? "_string" : "_compiled";
+                factoryRoot.then(Commands.literal(name)
                         .then(Commands.argument("value", argument).executes(context -> 1)));
                 this.factories++;
             } catch (ReflectiveOperationException failure) { throw new IllegalStateException("Cannot register native argument " + method, failure); }
         }
-        require(this.factories >= 37, "Argument factory table is incomplete");
+        require(this.factories >= 44, "Argument factory table is incomplete");
         root.then(factoryRoot);
         commands.register(root.build(), "Disposable native Brigadier client fixture");
     }

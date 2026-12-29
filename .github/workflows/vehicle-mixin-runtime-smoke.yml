@@ -3,7 +3,7 @@ name: Vehicle mixin runtime smoke
 on:
   pull_request:
     branches:
-      - ver/26.4
+      - ver/26.4.1
     paths:
       - .github/workflows/vehicle-mixin-runtime-smoke.yml
       - src/main/java/org/cardboardpowered/mixin/world/entity/EntityMixin_VehicleEvents.java
@@ -11,7 +11,7 @@ on:
       - src/test/java/org/cardboardpowered/event/EventCancellationParityTest.java
   push:
     branches:
-      - ver/26.4
+      - ver/26.4.1
   workflow_dispatch:
 
 permissions:
@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   runtime-smoke:
-    name: Minecraft 26.4 bootstrap smoke test
+    name: Minecraft 26.4.1 bootstrap smoke test
     runs-on: ubuntu-24.04
     timeout-minutes: 20
 
@@ -66,6 +66,7 @@ jobs:
           rm -f "$pipe"
           mkfifo "$pipe"
 
+          export JAVA_TOOL_OPTIONS="-Dmixin.debug.export=true -Dmixin.debug.verbose=true -Dmixin.debug.countInjections=true -Dmixin.dumpTargetOnFailure=true"
           ./gradlew runServer --no-daemon < "$pipe" > "$log" 2>&1 &
           server_pid=$!
           exec 3>"$pipe"
@@ -113,7 +114,18 @@ jobs:
             exit 1
           fi
 
-          echo 'Minecraft 26.4 reached ready state with Cardboard mixins applied.'
+          grep -Eq 'Loading Minecraft 26[.]4[.]1([[:space:]]|$)' "$log"
+          # The play listener is loaded on first login and checked by direct_client.py.
+          for target in world/level/chunk/LevelChunk world/level/NaturalSpawner; do
+            file="run/.mixin.out/class/net/minecraft/$target.class"
+            if [[ ! -s "$file" ]]; then
+              echo "::error::Missing transformed class $file"
+              grep -F "${target##*/}" "$log" | tail -n 10 || true
+              exit 1
+            fi
+            sha256sum "$file"
+          done
+          echo 'Minecraft 26.4.1 reached ready state with Cardboard mixins applied.'
           printf 'stop\n' >&3
           wait "$server_pid"
           trap - EXIT

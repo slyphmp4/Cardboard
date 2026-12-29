@@ -49,7 +49,15 @@ public class PaperPluginClassLoader extends PaperSimplePluginClassLoader impleme
     private PluginClassLoaderGroup group;
 
     public PaperPluginClassLoader(Logger logger, Path source, JarFile file, PaperPluginMeta configuration, ClassLoader parentLoader, URLClassLoader libraryLoader) throws IOException {
+        this(logger, source, file, configuration, parentLoader, libraryLoader, List.of());
+    }
+
+    public PaperPluginClassLoader(Logger logger, Path source, JarFile file, PaperPluginMeta configuration,
+                                  ClassLoader parentLoader, URLClassLoader libraryLoader, List<Path> pluginClasspath) throws IOException {
         super(source, file, configuration, parentLoader);
+        for (Path entry : pluginClasspath) {
+            addURL(entry.toUri().toURL());
+        }
         this.libraryLoader = libraryLoader;
 
         this.logger = logger;

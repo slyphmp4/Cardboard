@@ -45,7 +45,11 @@ public final class ReleaseProbe extends JavaPlugin implements Listener {
     }
 
     @Override public void onEnable() {
-        require(List.of("clover", "carpet", "velocity").contains(stack), "Missing test stack");
+        if (stack.equals("travel")) {
+            Bukkit.getPluginManager().registerEvents(new TravelProbe(this, GUEST, restart), this);
+            return;
+        }
+        require(List.of("clover", "carpet", "velocity", "worldedit").contains(stack), "Missing test stack");
         Bukkit.getPluginManager().registerEvents(this, this);
     }
 
@@ -248,6 +252,119 @@ public final class ReleaseProbe extends JavaPlugin implements Listener {
         }
     }
 
+    // Exercise the exact pinned plugin APIs without linking them into the mod.
+    private void cloverServices(Player player) throws ReflectiveOperationException {
+        var plugins = Bukkit.getPluginManager();
+        checkPermissions(player);
+        var rep = plugins.getPlugin("CloverRep");
+        var scores = rep.getClass().getMethod("getReputationManager").invoke(rep);
+        Object value = scores.getClass().getMethod("getReputation", UUID.class).invoke(scores, player.getUniqueId());
+        var placeholders = plugins.getPlugin("PlaceholderAPI").getClass().getClassLoader()
+                .loadClass("me.clip.placeholderapi.PlaceholderAPI");
+        Object text = placeholders.getMethod("setPlaceholders", org.bukkit.OfflinePlayer.class, String.class)
+                .invoke(null, player, "%cloverrep_reputation_raw%");
+        require(value.toString().equals(text), "CloverRep placeholder disagrees with player data");
+
+        var loader = plugins.getPlugin("TAB").getClass().getClassLoader();
+        var tab = loader.loadClass("me.neznamy.tab.api.TabAPI");
+        var api = tab.getMethod("getInstance").invoke(null);
+        var viewer = tab.getMethod("getPlayer", UUID.class).invoke(api, player.getUniqueId());
+        var entry = loader.loadClass("me.neznamy.tab.api.TabPlayer");
+        require(viewer != null && GUEST.equals(entry.getMethod("getUniqueId").invoke(viewer))
+                && player.getName().equals(entry.getMethod("getName").invoke(viewer)), "Missing guest in TAB");
+
+        var reports = plugins.getPlugin("CloverReports");
+        var db = reports.getClass().getMethod("getDatabaseManager").invoke(reports);
+        require(Boolean.TRUE.equals(db.getClass().getMethod("isSqliteStorage").invoke(db)), "Expected local SQLite");
+        var cases = reports.getClass().getMethod("getReportManager").invoke(reports);
+        var type = cases.getClass();
+        String writer = "FixtureWriter", target = "FixtureTarget";
+        if (!restart && joins == 1) {
+            require(Boolean.TRUE.equals(type.getMethod("addReport", String.class, String.class, String.class)
+                    .invoke(cases, writer, target, "CI storage test")), "Failed to write local report");
+        }
+        require(Boolean.TRUE.equals(type.getMethod("hasActiveReport", String.class, String.class)
+                        .invoke(cases, writer, target))
+                && Integer.valueOf(1).equals(type.getMethod("getActiveReportCount", String.class).invoke(cases, target)),
+                "Local report missing or duplicated");
+        getLogger().info("STACK_CLOVER_SERVICES_PASS round=" + joins + " restart=" + restart);
+    }
+
+    private void checkPermissions(Player player) throws ReflectiveOperationException {
+        var loader = Bukkit.getPluginManager().getPlugin("UltraPermissions").getClass().getClassLoader();
+        var api = loader.loadClass("me.TechsCode.UltraPermissions.UltraPermissions").getMethod("getAPI").invoke(null);
+        var users = api.getClass().getMethod("getUsers").invoke(api);
+        var user = ((java.util.Optional<?>) users.getClass().getMethod("uuid", UUID.class)
+                .invoke(users, player.getUniqueId())).orElseThrow();
+        String name = "PortProbe";
+        var memberships = user.getClass().getMethod("getActiveGroups").invoke(user);
+        var group = (java.util.Optional<?>) memberships.getClass().getMethod("name", String.class).invoke(memberships, name);
+
+        // The middle two visits are separated by a server restart. A grant in
+        // another world must never confer the corresponding staff command here.
+        boolean granted = restart ? joins == 1 : joins == 2;
+        var check = Bukkit.getPluginCommand("clovercheck:check");
+        var options = check.tabComplete(player, "check", new String[]{""});
+        require(group.isPresent() == granted && player.hasPermission("clovercheck.list") == granted
+                        && options.contains("list") == granted && !options.contains("status")
+                        && !player.hasPermission("clovercheck.status"),
+                "Wrong UltraPermissions membership, world context or CloverCheck suggestions: " + options);
+        if (granted) require(check.execute(player, "check", new String[]{"list"}), "CloverCheck list failed");
+        if (!restart && joins == 1) {
+            var builder = api.getClass().getMethod("newGroup", String.class).invoke(api, name);
+            var created = builder.getClass().getMethod("create").invoke(builder);
+            grantInWorld(created, "clovercheck.list", player.getWorld().getName());
+            grantInWorld(created, "clovercheck.status", player.getWorld().getName() + "_nether");
+            user.getClass().getMethod("addGroup", created.getClass()).invoke(user, created);
+        } else if (restart && joins == 1) {
+            var assigned = group.orElseThrow();
+            user.getClass().getMethod("removeGroup", assigned.getClass()).invoke(user, assigned);
+        }
+        getLogger().info("STACK_PERMISSIONS_PASS round=" + joins + " restart=" + restart + " list=" + granted);
+    }
+
+    private static void grantInWorld(Object group, String node, String world) throws ReflectiveOperationException {
+        var builder = group.getClass().getMethod("newPermission", String.class).invoke(group, node);
+        builder.getClass().getMethod("setWorld", String.class).invoke(builder, world);
+        builder.getClass().getMethod("create").invoke(builder);
+    }
+
+    // Load WorldEdit through its own plugin loader, as for CloverGraves. No
+    // external plugin types are added to the Cardboard runtime or its API.
+    private void worldEdit(Player player) throws ReflectiveOperationException {
+        var plugin = Bukkit.getPluginManager().getPlugin("WorldEdit");
+        require(plugin != null && plugin.isEnabled(), "WorldEdit is disabled");
+        var world = player.getWorld();
+        int[] columns = {15, 16};
+        if (!restart && joins == 1) {
+            for (int x : columns) require(world.getBlockAt(x, 120, 8).isEmpty(), "Unexpected test terrain");
+            var loader = plugin.getClass().getClassLoader();
+            String pkg = "com.sk89q.worldedit.";
+            var adapter = loader.loadClass(pkg + "bukkit.BukkitAdapter");
+            var target = adapter.getMethod("adapt", org.bukkit.World.class).invoke(null, world);
+            var engine = loader.loadClass(pkg + "WorldEdit");
+            var instance = engine.getMethod("getInstance").invoke(null);
+            var vector = loader.loadClass(pkg + "math.BlockVector3");
+            var at = vector.getMethod("at", int.class, int.class, int.class);
+            var gold = loader.loadClass(pkg + "world.block.BlockTypes").getField("GOLD_BLOCK").get(null);
+            var state = gold.getClass().getMethod("getDefaultState").invoke(gold);
+            var edit = loader.loadClass(pkg + "EditSession");
+            var set = edit.getMethod("setBlock", vector, loader.loadClass(pkg + "world.block.BlockStateHolder"));
+            var session = engine.getMethod("newEditSession", loader.loadClass(pkg + "world.World")).invoke(instance, target);
+            try {
+                for (int x : columns) {
+                    require(Boolean.TRUE.equals(set.invoke(session, at.invoke(null, x, 120, 8), state)),
+                            "WorldEdit refused column " + x);
+                }
+            } finally {
+                edit.getMethod("close").invoke(session);
+            }
+        }
+        for (int x : columns) require(world.getBlockAt(x, 120, 8).getType() == Material.GOLD_BLOCK,
+                "Missing WorldEdit change at " + x);
+        getLogger().info("STACK_WORLDEDIT_PASS round=" + joins + " restart=" + restart + " columns=15,16");
+    }
+
     @Override public boolean onCommand(CommandSender sender, Command command, String alias, String[] args) {
         if (!(sender instanceof Player p) || !GUEST.equals(p.getUniqueId()) || args.length != 2) return false;
         require(Integer.parseInt(args[1]) == joins && joins == quits + 1, "Unexpected connection order");
@@ -259,6 +376,8 @@ public final class ReleaseProbe extends JavaPlugin implements Listener {
                 else if (!restart && joins == 1) check(p, 0, 2, 3);
                 else check(p, 3, 2, 10);
             } else if (args[0].equals("ready")) {
+                if (clover && Boolean.getBoolean("cardboard.testCloverServices")) cloverServices(p);
+                if (stack.equals("worldedit")) worldEdit(p);
                 if (carpet || (!restart && clover && joins == 1)) {
                     die(p);
                     return true;
@@ -271,7 +390,7 @@ public final class ReleaseProbe extends JavaPlugin implements Listener {
             getLogger().info("STACK_STATE_PASS round=" + joins);
             return true;
         } catch (ReflectiveOperationException failure) {
-            throw new IllegalStateException("Cannot inspect CloverGraves", failure);
+            throw new IllegalStateException("Cannot inspect " + stack, failure);
         }
     }
 }

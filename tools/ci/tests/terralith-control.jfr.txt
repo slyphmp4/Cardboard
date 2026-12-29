@@ -1,0 +1,166 @@
+jdk.JavaExceptionThrow {
+  startTime = 09:42:41.283 (2026-12-28)
+  message = "Recursive update"
+  thrownClass = java.lang.IllegalStateException (classLoader = bootstrap)
+  eventThread = "Worker-Main-2" (javaThreadId = 51)
+  stackTrace = [
+    java.lang.Throwable.<init>(String) line: 286
+    java.lang.Exception.<init>(String) line: 67
+    java.lang.RuntimeException.<init>(String) line: 63
+    java.lang.IllegalStateException.<init>(String) line: 54
+    java.util.concurrent.ConcurrentHashMap.computeIfAbsent(Object, Function) line: 1758
+    net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager.get(Identifier) line: 85
+    net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager.getOrEmpty(Identifier) line: 81
+    com.mojang.datafixers.util.Either$Left.map(Function, Function) line: 38
+    net.minecraft.world.level.levelgen.structure.pools.SinglePoolElement.getTemplate(StructureTemplateManager) line: 96
+    net.minecraft.world.level.levelgen.structure.pools.SinglePoolElement.getBoundingBox(StructureTemplateManager, BlockPos, Rotation) line: 136
+    dev.worldgen.lithostitched.impl.worldgen.structure.AlternateJigsawGenerator.generate(Structure$GenerationContext, AlternateJigsawConfig, boolean, int, BlockPos, PoolAliasLookup) line: 72
+    dev.worldgen.lithostitched.impl.worldgen.structure.AlternateJigsawStructure.generate(Structure$GenerationContext, AlternateJigsawConfig, boolean, int, BlockPos, PoolAliasLookup) line: 56
+    net.minecraft.world.level.levelgen.structure.structures.JigsawStructure.redirect$zoc000$lithostitched$init(Structure$GenerationContext, Holder, Optional, int, BlockPos, boolean, Optional, JigsawStructure$MaxDistance, PoolAliasLookup, DimensionPadding, LiquidSettings) line: 1043
+    net.minecraft.world.level.levelgen.structure.structures.JigsawStructure.findGenerationPoint(Structure$GenerationContext) line: 105
+    net.minecraft.world.level.levelgen.structure.Structure.findValidGenerationPoint(Structure$GenerationContext) line: 297
+    net.minecraft.world.level.levelgen.structure.Structure.generate(Holder, ResourceKey, HolderGetter$Provider, ChunkGenerator, BiomeSource, Climate$Sampler, RandomState, StructureTemplateManager, long, ChunkPos, LevelHeightAccessor, Predicate) line: 208
+    net.minecraft.world.level.levelgen.structure.StructureSet.tryGenerateStructure(Holder, ChunkGenerator, HolderGetter$Provider, RandomState, StructureTemplateManager, long, ChunkPos, LevelHeightAccessor, ResourceKey, Climate$Sampler) line: 123
+    net.minecraft.world.level.levelgen.structure.StructureSet.tryGenerateStartInChunk(ChunkGenerator, HolderGetter$Provider, ChunkGeneratorStructureState, ChunkPos, LevelHeightAccessor, StructureTemplateManager, ResourceKey, Climate$Sampler) line: 99
+    net.minecraft.world.level.chunk.ChunkGenerator.lambda$createStructuresForSets$0(HolderGetter$Provider, ChunkGeneratorStructureState, ChunkAccess, StructureTemplateManager, ResourceKey, Climate$Sampler, StructureManager, Holder) line: 519
+    java.lang.Iterable.forEach(Consumer) line: 75
+    net.minecraft.world.level.chunk.ChunkGenerator.createStructuresForSets(List, HolderGetter$Provider, ChunkGeneratorStructureState, StructureManager, ChunkAccess, StructureTemplateManager, ResourceKey) line: 517
+    net.minecraft.world.level.chunk.ChunkGenerator.lambda$createStructures$1(List, HolderGetter$Provider, ChunkGeneratorStructureState, StructureManager, ChunkAccess, StructureTemplateManager, ResourceKey) line: 507
+    java.util.concurrent.CompletableFuture$AsyncSupply.run() line: 1789
+    java.util.concurrent.CompletableFuture$AsyncSupply.exec() line: 1781
+    java.util.concurrent.ForkJoinTask.doExec() line: 511
+    java.util.concurrent.ForkJoinPool$WorkQueue.helpAsyncBlocker(ForkJoinPool$ManagedBlocker) line: 1570
+    java.util.concurrent.ForkJoinPool.helpAsyncBlocker(Executor, ForkJoinPool$ManagedBlocker) line: 2674
+    java.util.concurrent.CompletableFuture.waitingGet(boolean) line: 1908
+    java.util.concurrent.CompletableFuture.join() line: 2138
+    com.mojang.datafixers.types.Type.rewrite(TypeRewriteRule, PointFreeRule) line: 196
+    com.mojang.datafixers.types.Type.readAndWrite(DynamicOps, Type, TypeRewriteRule, PointFreeRule, Object) line: 149
+    com.mojang.datafixers.DataFixerUpper.update(DSL$TypeReference, Dynamic, int, int) line: 78
+    net.minecraft.util.datafix.DataFixTypes.update(DataFixer, Dynamic, int, int) line: 87
+    net.minecraft.util.datafix.DataFixTypes.update(DataFixer, CompoundTag, int, int) line: 95
+    net.minecraft.util.datafix.DataFixTypes.updateToCurrentVersion(DataFixer, CompoundTag, int) line: 99
+    net.minecraft.world.level.levelgen.structure.templatesystem.loader.TemplateSource.readStructure(CompoundTag) line: 75
+    net.minecraft.world.level.levelgen.structure.templatesystem.loader.TemplateSource.load(IoSupplier, boolean, Consumer) line: 52
+    net.minecraft.world.level.levelgen.structure.templatesystem.loader.ResourceManagerTemplateSource.load(Identifier) line: 35
+    net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager.tryLoad(Identifier) line: 95
+    java.util.concurrent.ConcurrentHashMap.computeIfAbsent(Object, Function) line: 1724
+    net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager.get(Identifier) line: 85
+    net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager.getOrEmpty(Identifier) line: 81
+    com.mojang.datafixers.util.Either$Left.map(Function, Function) line: 38
+    net.minecraft.world.level.levelgen.structure.pools.SinglePoolElement.getTemplate(StructureTemplateManager) line: 96
+    net.minecraft.world.level.levelgen.structure.pools.SinglePoolElement.getBoundingBox(StructureTemplateManager, BlockPos, Rotation) line: 136
+    dev.worldgen.lithostitched.impl.worldgen.structure.AlternateJigsawGenerator.generate(Structure$GenerationContext, AlternateJigsawConfig, boolean, int, BlockPos, PoolAliasLookup) line: 72
+    dev.worldgen.lithostitched.impl.worldgen.structure.AlternateJigsawStructure.generate(Structure$GenerationContext, AlternateJigsawConfig, boolean, int, BlockPos, PoolAliasLookup) line: 56
+    net.minecraft.world.level.levelgen.structure.structures.JigsawStructure.redirect$zoc000$lithostitched$init(Structure$GenerationContext, Holder, Optional, int, BlockPos, boolean, Optional, JigsawStructure$MaxDistance, PoolAliasLookup, DimensionPadding, LiquidSettings) line: 1043
+    net.minecraft.world.level.levelgen.structure.structures.JigsawStructure.findGenerationPoint(Structure$GenerationContext) line: 105
+    net.minecraft.world.level.levelgen.structure.Structure.findValidGenerationPoint(Structure$GenerationContext) line: 297
+    net.minecraft.world.level.levelgen.structure.Structure.generate(Holder, ResourceKey, HolderGetter$Provider, ChunkGenerator, BiomeSource, Climate$Sampler, RandomState, StructureTemplateManager, long, ChunkPos, LevelHeightAccessor, Predicate) line: 208
+    net.minecraft.world.level.levelgen.structure.StructureSet.tryGenerateStructure(Holder, ChunkGenerator, HolderGetter$Provider, RandomState, StructureTemplateManager, long, ChunkPos, LevelHeightAccessor, ResourceKey, Climate$Sampler) line: 123
+    net.minecraft.world.level.levelgen.structure.StructureSet.tryGenerateStartInChunk(ChunkGenerator, HolderGetter$Provider, ChunkGeneratorStructureState, ChunkPos, LevelHeightAccessor, StructureTemplateManager, ResourceKey, Climate$Sampler) line: 71
+    net.minecraft.world.level.chunk.ChunkGenerator.lambda$createStructuresForSets$0(HolderGetter$Provider, ChunkGeneratorStructureState, ChunkAccess, StructureTemplateManager, ResourceKey, Climate$Sampler, StructureManager, Holder) line: 519
+    java.lang.Iterable.forEach(Consumer) line: 75
+    net.minecraft.world.level.chunk.ChunkGenerator.createStructuresForSets(List, HolderGetter$Provider, ChunkGeneratorStructureState, StructureManager, ChunkAccess, StructureTemplateManager, ResourceKey) line: 517
+    net.minecraft.world.level.chunk.ChunkGenerator.lambda$createStructures$1(List, HolderGetter$Provider, ChunkGeneratorStructureState, StructureManager, ChunkAccess, StructureTemplateManager, ResourceKey) line: 507
+    java.util.concurrent.CompletableFuture$AsyncSupply.run() line: 1789
+    java.util.concurrent.CompletableFuture$AsyncSupply.exec() line: 1781
+    java.util.concurrent.ForkJoinTask.doExec() line: 511
+    java.util.concurrent.ForkJoinPool$WorkQueue.topLevelExec(ForkJoinTask, int) line: 1450
+    java.util.concurrent.ForkJoinPool.runWorker(ForkJoinPool$WorkQueue) line: 2019
+    java.util.concurrent.ForkJoinWorkerThread.run() line: 187
+  ]
+}
+
+jdk.JavaExceptionThrow {
+  startTime = 09:42:41.283 (2026-12-28)
+  message = "java.lang.IllegalStateException: Recursive update"
+  thrownClass = java.util.concurrent.CompletionException (classLoader = bootstrap)
+  eventThread = "Worker-Main-2" (javaThreadId = 51)
+  stackTrace = [
+    java.lang.Throwable.<init>(String, Throwable) line: 313
+    java.lang.Exception.<init>(String, Throwable) line: 85
+    java.lang.RuntimeException.<init>(String, Throwable) line: 81
+    java.util.concurrent.CompletionException.<init>(String, Throwable) line: 75
+    java.util.concurrent.CompletableFuture.wrapInCompletionException(Throwable) line: 323
+    java.util.concurrent.CompletableFuture.encodeThrowable(Throwable) line: 359
+    java.util.concurrent.CompletableFuture.completeThrowable(Throwable) line: 364
+    java.util.concurrent.CompletableFuture$AsyncSupply.run() line: 1791
+    java.util.concurrent.CompletableFuture$AsyncSupply.exec() line: 1781
+    java.util.concurrent.ForkJoinTask.doExec() line: 511
+    java.util.concurrent.ForkJoinPool$WorkQueue.helpAsyncBlocker(ForkJoinPool$ManagedBlocker) line: 1570
+    java.util.concurrent.ForkJoinPool.helpAsyncBlocker(Executor, ForkJoinPool$ManagedBlocker) line: 2674
+    java.util.concurrent.CompletableFuture.waitingGet(boolean) line: 1908
+    java.util.concurrent.CompletableFuture.join() line: 2138
+    com.mojang.datafixers.types.Type.rewrite(TypeRewriteRule, PointFreeRule) line: 196
+    com.mojang.datafixers.types.Type.readAndWrite(DynamicOps, Type, TypeRewriteRule, PointFreeRule, Object) line: 149
+    com.mojang.datafixers.DataFixerUpper.update(DSL$TypeReference, Dynamic, int, int) line: 78
+    net.minecraft.util.datafix.DataFixTypes.update(DataFixer, Dynamic, int, int) line: 87
+    net.minecraft.util.datafix.DataFixTypes.update(DataFixer, CompoundTag, int, int) line: 95
+    net.minecraft.util.datafix.DataFixTypes.updateToCurrentVersion(DataFixer, CompoundTag, int) line: 99
+    net.minecraft.world.level.levelgen.structure.templatesystem.loader.TemplateSource.readStructure(CompoundTag) line: 75
+    net.minecraft.world.level.levelgen.structure.templatesystem.loader.TemplateSource.load(IoSupplier, boolean, Consumer) line: 52
+    net.minecraft.world.level.levelgen.structure.templatesystem.loader.ResourceManagerTemplateSource.load(Identifier) line: 35
+    net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager.tryLoad(Identifier) line: 95
+    java.util.concurrent.ConcurrentHashMap.computeIfAbsent(Object, Function) line: 1724
+    net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager.get(Identifier) line: 85
+    net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager.getOrEmpty(Identifier) line: 81
+    com.mojang.datafixers.util.Either$Left.map(Function, Function) line: 38
+    net.minecraft.world.level.levelgen.structure.pools.SinglePoolElement.getTemplate(StructureTemplateManager) line: 96
+    net.minecraft.world.level.levelgen.structure.pools.SinglePoolElement.getBoundingBox(StructureTemplateManager, BlockPos, Rotation) line: 136
+    dev.worldgen.lithostitched.impl.worldgen.structure.AlternateJigsawGenerator.generate(Structure$GenerationContext, AlternateJigsawConfig, boolean, int, BlockPos, PoolAliasLookup) line: 72
+    dev.worldgen.lithostitched.impl.worldgen.structure.AlternateJigsawStructure.generate(Structure$GenerationContext, AlternateJigsawConfig, boolean, int, BlockPos, PoolAliasLookup) line: 56
+    net.minecraft.world.level.levelgen.structure.structures.JigsawStructure.redirect$zoc000$lithostitched$init(Structure$GenerationContext, Holder, Optional, int, BlockPos, boolean, Optional, JigsawStructure$MaxDistance, PoolAliasLookup, DimensionPadding, LiquidSettings) line: 1043
+    net.minecraft.world.level.levelgen.structure.structures.JigsawStructure.findGenerationPoint(Structure$GenerationContext) line: 105
+    net.minecraft.world.level.levelgen.structure.Structure.findValidGenerationPoint(Structure$GenerationContext) line: 297
+    net.minecraft.world.level.levelgen.structure.Structure.generate(Holder, ResourceKey, HolderGetter$Provider, ChunkGenerator, BiomeSource, Climate$Sampler, RandomState, StructureTemplateManager, long, ChunkPos, LevelHeightAccessor, Predicate) line: 208
+    net.minecraft.world.level.levelgen.structure.StructureSet.tryGenerateStructure(Holder, ChunkGenerator, HolderGetter$Provider, RandomState, StructureTemplateManager, long, ChunkPos, LevelHeightAccessor, ResourceKey, Climate$Sampler) line: 123
+    net.minecraft.world.level.levelgen.structure.StructureSet.tryGenerateStartInChunk(ChunkGenerator, HolderGetter$Provider, ChunkGeneratorStructureState, ChunkPos, LevelHeightAccessor, StructureTemplateManager, ResourceKey, Climate$Sampler) line: 71
+    net.minecraft.world.level.chunk.ChunkGenerator.lambda$createStructuresForSets$0(HolderGetter$Provider, ChunkGeneratorStructureState, ChunkAccess, StructureTemplateManager, ResourceKey, Climate$Sampler, StructureManager, Holder) line: 519
+    java.lang.Iterable.forEach(Consumer) line: 75
+    net.minecraft.world.level.chunk.ChunkGenerator.createStructuresForSets(List, HolderGetter$Provider, ChunkGeneratorStructureState, StructureManager, ChunkAccess, StructureTemplateManager, ResourceKey) line: 517
+    net.minecraft.world.level.chunk.ChunkGenerator.lambda$createStructures$1(List, HolderGetter$Provider, ChunkGeneratorStructureState, StructureManager, ChunkAccess, StructureTemplateManager, ResourceKey) line: 507
+    java.util.concurrent.CompletableFuture$AsyncSupply.run() line: 1789
+    java.util.concurrent.CompletableFuture$AsyncSupply.exec() line: 1781
+    java.util.concurrent.ForkJoinTask.doExec() line: 511
+    java.util.concurrent.ForkJoinPool$WorkQueue.topLevelExec(ForkJoinTask, int) line: 1450
+    java.util.concurrent.ForkJoinPool.runWorker(ForkJoinPool$WorkQueue) line: 2019
+    java.util.concurrent.ForkJoinWorkerThread.run() line: 187
+  ]
+}
+
+jdk.JavaExceptionThrow {
+  startTime = 09:42:41.756 (2026-12-28)
+  message = "Requested chunk unavailable during world generation"
+  thrownClass = java.lang.IllegalStateException (classLoader = bootstrap)
+  eventThread = "Worker-Main-3" (javaThreadId = 52)
+  stackTrace = [
+    java.lang.Throwable.<init>(String) line: 286
+    java.lang.Exception.<init>(String) line: 67
+    java.lang.RuntimeException.<init>(String) line: 63
+    java.lang.IllegalStateException.<init>(String) line: 54
+    net.minecraft.server.level.WorldGenRegion.getChunk(int, int, ChunkStatus, boolean) line: 149
+    net.minecraft.world.level.LevelReader.getChunk(int, int, ChunkStatus) line: 156
+    net.minecraft.server.level.WorldGenRegion.getChunk(int, int) line: 133
+    net.minecraft.world.level.chunk.ChunkGenerator.createReferences(WorldGenLevel, StructureManager, ChunkAccess) line: 552
+    net.minecraft.world.level.chunk.status.ChunkStatusTasks.generateStructureReferences(WorldGenContext, ChunkStep, StaticCache2D, ChunkAccess) line: 70
+    net.minecraft.world.level.chunk.status.ChunkStep.apply(WorldGenContext, StaticCache2D, ChunkAccess) line: 36
+    net.minecraft.server.level.ChunkMap.applyStep(GenerationChunkHolder, ChunkStep, StaticCache2D) line: 660
+    net.minecraft.server.level.GenerationChunkHolder.applyStep(ChunkStep, GeneratingChunkMap, StaticCache2D) line: 88
+    net.minecraft.server.level.ChunkGenerationTask.scheduleChunkInLayer(ChunkStatus, boolean, GenerationChunkHolder) line: 144
+    net.minecraft.server.level.ChunkGenerationTask.scheduleLayer(ChunkStatus, boolean) line: 121
+    net.minecraft.server.level.ChunkGenerationTask.scheduleNextLayer() line: 72
+    net.minecraft.server.level.ChunkGenerationTask.runUntilWait() line: 57
+    net.minecraft.server.level.ChunkMap.lambda$runGenerationTask$0(ChunkGenerationTask) line: 686
+    net.minecraft.server.level.ChunkTaskDispatcher.lambda$scheduleForExecution$1(Runnable, CompletableFuture) line: 91
+    net.minecraft.util.thread.TaskScheduler.lambda$scheduleWithResult$0(Consumer, CompletableFuture) line: 21
+    net.minecraft.util.Util.runNamed(Runnable, String) line: 345
+    net.minecraft.util.thread.AbstractConsecutiveExecutor.pollTask() line: 50
+    net.minecraft.util.thread.AbstractConsecutiveExecutor.run() line: 60
+    java.util.concurrent.ForkJoinTask$RunnableExecuteAction.compute() line: 1753
+    java.util.concurrent.ForkJoinTask$RunnableExecuteAction.compute() line: 1745
+    java.util.concurrent.ForkJoinTask$InterruptibleTask.exec() line: 1662
+    java.util.concurrent.ForkJoinTask.doExec() line: 511
+    java.util.concurrent.ForkJoinPool$WorkQueue.topLevelExec(ForkJoinTask, int) line: 1450
+    java.util.concurrent.ForkJoinPool.runWorker(ForkJoinPool$WorkQueue) line: 2019
+    java.util.concurrent.ForkJoinWorkerThread.run() line: 187
+  ]
+}
